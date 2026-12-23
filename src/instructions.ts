@@ -16,11 +16,15 @@ const SAVE_WHAT = "Another agent will pick up your work later without the user w
 // know where they come from.
 export const MEMORY_PURPOSE = [INTRO, saveWhen("the `save` tool of the contextbase MCP server"), SAVE_WHAT].join(" ");
 
+// Agents that had only read something kept reporting that they had (docs/m7.md). Such reports bury the
+// ones that matter. Whether a report says anything new is for the agent to judge, not for a rule here.
+export const NOT_PROGRESS = "Having looked something up is not progress, so don't record it.";
+
 // The same for a vault with a reading policy, where agents can't save. It opens the output of the
 // session-start hook there, for the same reason.
 export const PROGRESS_PURPOSE = [
   "Another agent will pick up this work later without the user writing a handoff document.",
-  "When you finish a piece of work or leave one open, call `propose` of the contextbase MCP server with type `progress`: what is done, what is still open, and the next step.",
+  "When you finish a piece of work or leave one open, call `propose` of the contextbase MCP server with type `progress`: what is done, what is still open, and the next step. " + NOT_PROGRESS,
   "Send what the user decides as a `decision`. It waits for their approval.",
 ].join(" ");
 
@@ -31,6 +35,7 @@ export function topicInstructions(tools: string[]): string {
   const purpose = tools.includes("propose")
     ? "Shared memory between this vault's agents. Look here before answering about earlier work. When the user decides something, or you " +
       "finish a task or leave it open, call `propose`: a `decision`, or `progress` with what is done, open and next. " +
+      NOT_PROGRESS + " " +
       "Notes are read-only. You may propose a decision or a fact, but only the user can approve it, on this computer. " +
       "Until then it is not in effect, so never report it as saved or decided. " +
       "Progress is stored at once, but only as your own unconfirmed report, and it expires."

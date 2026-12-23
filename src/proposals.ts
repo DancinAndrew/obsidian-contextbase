@@ -142,6 +142,9 @@ export function propose(vault: string, scope: TopicScope, input: unknown, agent:
   const cited: Note[] = [];
   for (const source of sources) {
     const note = view.index.paths.get(source.path.normalize("NFC")) ?? undefined;
+    // Said only of a memory that this agent can read, or it would learn that there is one.
+    if (note?.memory && view.selection.notes.has(note))
+      return refuse("a memory can't back another one. Cite the ordinary note that it is about, or send nothing if you only repeat what it says");
     if (!ordinary(view, note)) return { status: "missing", reason: "a cited note is not available in this topic" };
     if (note.revision !== source.revision) return { status: "stale", reason: "a cited note changed, read it again" };
     const last = source.endLine;

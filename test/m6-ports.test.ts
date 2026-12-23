@@ -9,6 +9,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { confirmAccess, saveConfig } from "../src/config.ts";
 import { approve } from "../src/approvals.ts";
+import { NOT_PROGRESS, PROGRESS_PURPOSE } from "../src/instructions.ts";
 
 const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 
@@ -63,6 +64,9 @@ test("one client proposes, only the user can approve, and then another client re
   assert.match(instructions, /only the user can approve[\s\S]*Progress[^.]*unconfirmed/);
   // All that a Codex model sees before it has found the tools: when to look, when to record, and how.
   assert.match(instructions.slice(0, 247), /before answering.*user decides.*finish a task.*`propose`.*`decision`.*`progress`.*next\. /);
+  // Wherever an agent is told to report its work, it is told that reading alone is none.
+  const { description } = tools.find(tool => tool.name === "propose")!;
+  for (const text of [instructions, description!, PROGRESS_PURPOSE]) assert.ok(text.includes(NOT_PROGRESS));
 
   const found = JSON.parse((await call(writer, "search", { topic: "trip", query: "Uji" })).text).items[0];
   const request = {

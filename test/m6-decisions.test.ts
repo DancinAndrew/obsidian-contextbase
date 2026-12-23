@@ -284,7 +284,14 @@ test("proposals are checked against the sender's access, the cited text and the 
   const { operation, path } = accept(send().operation);
   assert.ok(operation);
   const memory = readFileSync(at(path!), "utf8").split("\n");
-  assert.equal(status({ body: "Built on a summary.", sources: [cite(path!, memory.indexOf("---", 1) + 2)] }), "missing");
+  const line = memory.indexOf("---", 1) + 2;
+  const onMemory = send({ body: "Built on a summary.", sources: [cite(path!, line)] });
+  assert.equal(onMemory.status, "refused");
+  assert.match(onMemory.reason!, /a memory can't back another one.*ordinary note.*send nothing/);
+  // A memory that this agent isn't given looks the same as a note that doesn't exist.
+  write("Agent Memory/Claimed.md", memory.join("\n").replace(/decision_id: .*/, `decision_id: "${"c".repeat(32)}"`));
+  assert.deepEqual(send({ body: "Built on a summary.", sources: [cite("Agent Memory/Claimed.md", line)] }),
+    send({ body: "Built on a summary.", sources: [{ ...cite(), path: "Nowhere.md" }] }));
 
   // Conditions are checked again at approval, not only when the proposal arrives.
   const waiting = send({ body: "Checked again later." }).operation!;
