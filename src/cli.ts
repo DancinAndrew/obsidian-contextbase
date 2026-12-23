@@ -21,6 +21,9 @@ Usage:
   contextbase search <words> --vault <path>        search notes and memories
   contextbase recent --vault <path>                print the recent-work digest
   contextbase fetch <path> --topic <id> --vault <path> [--lines 1-10] [--revision <hash>]
+  contextbase proposals|decisions --vault <path>   what waits for you, what is in effect
+  contextbase approve|reject <id> --vault <path>   decide on a proposal, in a terminal
+  contextbase withdraw <id> --vault <path>         end a decision, in a terminal
   contextbase exclude list|add|remove [folder] --vault <path>
   contextbase hook session-start|prompt|stop --vault <path> --client claude|codex
   contextbase migrate|restore --vault <path> [--yes]  vault-local Codex save probe
@@ -81,7 +84,9 @@ async function main(argv: string[]): Promise<number> {
       const config = loadConfig(vault);
       console.log("Vault:", vault, "Vault tools:", configuredTools(config).join(", "), "This process:", allowedTools(config).join(", "));
       if (config.reading) {
-        console.log("Read-only host profiles and topics:", JSON.stringify(config.reading));
+        console.log("Host profiles and topics:", JSON.stringify(config.reading));
+        if (configuredTools(config).includes("propose"))
+          console.log("Agents may send proposals. None takes effect until you approve it in a terminal.");
         console.log("All profiles, present and future Markdown. Global exclusions:", JSON.stringify(config.exclude));
         for (const profile of config.reading.profiles) {
           const files = scanGrant(vault, config, profile);

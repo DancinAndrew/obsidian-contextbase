@@ -1,4 +1,4 @@
-// Subcommands that the MCP server never needs: hook, init, uninstall, doctor.
+// Subcommands that the MCP server never needs: hook, init, uninstall, doctor and the approval step.
 import { migration } from "./migration.ts";
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
@@ -26,6 +26,14 @@ export async function run(command: string, rest: string[], values: Options): Pro
       return apply(planInstall(installContext(values)), values, "init");
     case "uninstall":
       return apply(planUninstall(installContext(values)), values, "uninstall");
+    case "proposals":
+    case "approve":
+    case "reject":
+    case "decisions":
+    case "withdraw": {
+      const { review } = await import("./review.ts");
+      return review(command, rest, values);
+    }
     case "doctor":
       for (const line of doctor(installContext(values))) console.log(line);
       return 0;

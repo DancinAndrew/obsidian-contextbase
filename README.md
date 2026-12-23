@@ -12,7 +12,9 @@
 
 Keep notes where they are. A topic can combine folders, exact or nested tags, properties, links from a chosen page and explicit file lists. The host grants paths and topics separately. One note can appear in several topics with the same source ID. A request without a clear topic returns a choice of permitted topics. Edits invalidate old citations on the next read.
 
-Use the [synthetic walkthrough and test record](docs/m5.md) with the [example policy](docs/m5-example.json). A vault with an approved `reading` policy exposes only `search`, `fetch` and `recent`, subject to tool restrictions. The reader checks all granted Markdown locally on each lookup and builds the selected topic's search index in memory. A profile can return just references. File names and search matches can still reveal information.
+Use the [synthetic walkthrough and test record](docs/m5.md) with the [example policy](docs/m5-example.json). A vault with an approved `reading` policy exposes only `search`, `fetch` and `recent`, plus `propose` if its `tools` list names it. The reader checks all granted Markdown locally on each lookup and builds the selected topic's search index in memory. A profile can return just references. File names and search matches can still reveal information.
+
+With `propose`, an agent can suggest a decision and cite the lines it rests on. Nothing changes until the user approves it with `contextbase approve` in a terminal. See [how approval, replacement and withdrawal work](docs/m6.md) and their limits.
 
 **The sections below describe the original mode**, which remains available in vaults without a `reading` policy. The screenshot, persistent index, write tool and save reminders apply to that mode. Keep both modes on test data until the remaining acceptance work is complete.
 
@@ -225,7 +227,7 @@ Check the output for any unverified Claude registration left in place. For a mig
 - [x] M3 Isolated tool permissions, restart, limited migration, rollback and packaged-client checks ([engineering record](docs/handoff.md))
 - [x] M4 [Research and design](docs/m4.md) for shared project memory across Codex, Claude Code, Antigravity and Muse
 - [x] M5 [Scope queries and verify sources before retrieval](docs/m5.md) (isolated tests)
-- [ ] M6 Implement decision review, version checks and the Obsidian desktop plugin
+- [ ] M6 [Decision review and version checks](docs/m6.md) (isolated tests done), then the Obsidian desktop plugin
 - [ ] M7 Test real cross-client handoffs, with separate evidence for each direction and capability
 - [ ] M8–M9 Verify the plugin lifecycle, then evaluate community submission and production adoption separately
 

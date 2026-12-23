@@ -64,5 +64,8 @@ result=$(run fetch 'Set list.md' --topic setlist --vault "$S")
 [[ "$result" == *'"links":["Intro.md"]'* && "$result" != *Drafts* ]]
 run recent --active 'Sessions/Current/Take.md' --topic mix --vault "$S" | grep -q 'mixmarker'
 test ! -e "$S/.contextbase/index.sqlite"
+run decisions --vault "$S" | grep -q 'No decisions are recorded'
+# Approving needs a person: without a terminal, or with --yes, it must refuse.
+if run approve 0123456789ab --vault "$S" --yes 2>/dev/null; then exit 1; fi
 echo 'Scoped read-only package checks passed.'
 echo 'Package smoke test passed.'

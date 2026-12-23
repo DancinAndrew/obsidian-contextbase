@@ -40,7 +40,10 @@ export function normalizeFolder(folder: string): string {
     .join("/");
 }
 
-export const TOOLS = ["search", "fetch", "recent", "save"];
+export const TOOLS = ["search", "fetch", "recent", "save", "propose"];
+// Writing with a reading policy must be asked for by name: rules that were confirmed before
+// `propose` existed, or without mentioning it, keep the access they had.
+const DEFAULT_TOOLS = ["search", "fetch", "recent", "save"];
 
 function strings(value: unknown, field: string): string[] {
   if (!Array.isArray(value) || value.some((v) => typeof v !== "string" || !v.trim()))
@@ -55,7 +58,7 @@ function toolList(value: unknown): string[] {
 }
 
 export function configuredTools(config: VaultConfig): string[] {
-  return TOOLS.filter(name => (config.tools ?? TOOLS).includes(name) && !(config.reading && name === "save"));
+  return TOOLS.filter(name => (config.tools ?? DEFAULT_TOOLS).includes(name) && name !== (config.reading ? "save" : "propose"));
 }
 
 export function allowedTools(config: VaultConfig): string[] {
@@ -89,7 +92,7 @@ export function loadConfig(vault: string): VaultConfig {
   const saveDeny = strings(raw.saveDeny === undefined ? [] : raw.saveDeny, "saveDeny").map((word) => word.trim());
   const tools = raw.tools === undefined ? undefined : toolList(raw.tools);
   const reading = readingSchema.optional().safeParse(raw.reading);
-  if (!reading.success || (reading.data && tools?.includes("save")))
+  if (!reading.success || tools?.includes(reading.data ? "save" : "propose"))
     throw new Error("Invalid reading policy or incompatible write tool");
   return { exclude, saveDeny, tokenizer, ...(tools ? { tools } : {}), ...(reading.data ? { reading: reading.data } : {}) };
 }

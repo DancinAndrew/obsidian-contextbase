@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { constants, closeSync, fstatSync, openSync, readFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
+import { sourceKey } from "./rules.ts";
 import { insideVault } from "./vault.ts";
 import { noteSignals } from "./note-signals.ts";
 
@@ -10,11 +11,6 @@ export function digest(value: string): string {
 
 export function vaultKey(vault: string): string {
   return digest(realpathSync.native(vault));
-}
-
-// A path without an explicit ID is only an address. Never infer a rename from equal text.
-export function sourceKey(vaultId: string, path: string, id?: string): string {
-  return digest(JSON.stringify([vaultId, id ? "id" : "path", id ?? path.normalize("NFC")]));
 }
 
 // Don't follow symlinks, including an intermediate folder that changed since directory enumeration.
@@ -37,5 +33,5 @@ export function readSource(root: string, path: string): string {
 
 export function sourceRef(vault: string, path: string): string {
   const text = readSource(realpathSync.native(vault), path);
-  return sourceKey(vaultKey(vault), path, noteSignals(text).id) + "@" + digest(text);
+  return sourceKey(digest, vaultKey(vault), path, noteSignals(text).id) + "@" + digest(text);
 }

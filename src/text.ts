@@ -63,3 +63,11 @@ export function matchQuery(terms: string[]): string | null {
   if (unique.length === 0) return null;
   return unique.map((term) => `"${term.replaceAll('"', '""')}"`).join(" OR ");
 }
+
+// How much two sets of terms share, from 0 (nothing) to 1 (the same).
+export function jaccard(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  let shared = 0;
+  for (const item of a) if (b.has(item)) shared++;
+  return shared / (a.size + b.size - shared);
+}

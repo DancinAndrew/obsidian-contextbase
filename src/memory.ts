@@ -10,8 +10,8 @@
 import { lstatSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { linkTarget } from "./markdown.ts";
-import { jaccard, MEMORY_FOLDER, type MemoryInfo, type MEMORY_TYPES, type Store } from "./store.ts";
-import { tokenize } from "./text.ts";
+import { MEMORY_FOLDER, type MemoryInfo, type MEMORY_TYPES, type Store } from "./store.ts";
+import { jaccard, tokenize } from "./text.ts";
 import { isExcluded, locationOf } from "./vault.ts";
 import { sourceRef } from "./source.ts";
 
@@ -99,14 +99,13 @@ export function saveMemory(store: Store, input: SaveInput, context: SaveContext)
   }
 
   const now = context.now ?? new Date();
-  const month = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
+  const month = monthOf(now);
   const folder = join(store.vault, MEMORY_FOLDER, month);
   if (isExcluded(`${MEMORY_FOLDER}/${month}`, store.config.exclude) ||
       [join(store.vault, MEMORY_FOLDER), folder].some((dir) => lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink()))
     return { status: "refused", reason: "memory destination excluded or linked" };
   mkdirSync(folder, { recursive: true });
-  const stem = `${datePart(now)} ${pad(now.getHours())}${pad(now.getMinutes())} ${safeFileName(input.summary)}`;
-  const fileName = uniqueName(folder, stem);
+  const fileName = memoryFileName(folder, now, input.summary);
   writeFileSync(
     join(folder, fileName),
     renderNote({
@@ -186,7 +185,13 @@ export function safeFileName(text: string): string {
   return Array.from(cleaned).slice(0, 40).join("").trim() || "memory";
 }
 
-function uniqueName(folder: string, stem: string): string {
+export function monthOf(date: Date): string {
+  return datePart(date).slice(0, 7);
+}
+
+// A free name such as "2026-11-09 1432 第二天改去宇治.md" (assumptions I11 and I12).
+export function memoryFileName(folder: string, now: Date, summary: string): string {
+  const stem = `${datePart(now)} ${pad(now.getHours())}${pad(now.getMinutes())} ${safeFileName(summary)}`;
   let name = `${stem}.md`;
   for (let n = 2; existsSync(join(folder, name)); n++) name = `${stem} ${n}.md`;
   return name;

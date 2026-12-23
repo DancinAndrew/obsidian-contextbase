@@ -1,6 +1,9 @@
 // Finding the notes in a vault, and telling where a path sits relative to it.
 import { readdirSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isExcluded } from "./rules.ts";
+
+export { isExcluded };
 
 // The real path, with symbolic links resolved. On macOS a temporary vault under /var is really
 // under /private/var, and process.cwd() reports the real one, so paths are compared this way.
@@ -20,18 +23,6 @@ export interface VaultFile {
 
 export function toPosix(path: string): string {
   return sep === "/" ? path : path.split(sep).join("/");
-}
-
-// Folders that start with a dot (.obsidian, .git, .trash, .contextbase) and node_modules are
-// never indexed; neither is any folder the user lists in the config (decision D6).
-export function isExcluded(relPath: string, exclude: string[]): boolean {
-  relPath = relPath.normalize("NFC").toLowerCase();
-  const parts = relPath.split("/");
-  if (parts.some((part) => part.startsWith(".") || part === "node_modules")) return true;
-  return exclude.some((folder) => {
-    const key = folder.normalize("NFC").toLowerCase();
-    return relPath === key || relPath.startsWith(`${key}/`);
-  });
 }
 
 export function scanVault(vault: string, exclude: string[], options: {

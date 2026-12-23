@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -182,59 +182,33 @@ test("explicit source identity follows a unique authorized move and refuses dupl
   assert.notEqual(different.items[0]?.sourceId, two.sourceId);
 });
 
-test("recorded decisions require every original source revision and cannot acquire scope through a tag", t => {
+test("memories saved without an approval are kept but never offered as current, however well sourced", t => {
   const { vault, write, start } = setup(t);
-  write("A.md", "object A");
-  write("B.md", "object B");
+  write("Desk/A.md", "object A");
+  write("Desk/Private/Other.md", "other text");
   confirmAccess(vault);
   const previous = Store.open(vault);
+  const paths: string[] = [];
   try {
-    for (const [name, about] of [["decisionone", ["A.md"]], ["decisiontwo", ["A.md", "B.md"]]] as const) {
+    for (const cwd of [vault, join(vault, "Desk/Private")]) {
       const result = saveMemory(previous, {
-        type: "decision", decidedBy: "user", summary: name, about: [...about], body: "proof " + name, confirm: true,
-      }, { agent: "fixture" });
+        type: "decision", decidedBy: "user", summary: "claimed", about: ["Desk/A.md"], body: "unapprovedmarker", confirm: true,
+      }, { agent: "fixture", cwd });
       assert.equal(result.status, "saved");
+      if (result.status === "saved") paths.push(result.path);
     }
   } finally {
     previous.close();
   }
-  write("Agent Memory/legacy.md", "---\ntype: decision\nabout: [A]\ntags: [x]\n---\nuncorroborated");
-  const reader = start([{ id: "a", files: ["A.md"], tags: ["x"] }, { id: "ab", files: ["A.md", "B.md"] }]);
-  const req = { tool: "recent", topic: "a", kind: "memory" } as const;
-  const decision = reader.read(req).items[0]!;
-  assert.equal(decision.decisionId, decision.sourceId);
-  assert.equal(decision.decisionRevision, decision.revision);
-  assert.deepEqual(decision.sources.map(n => n.path), ["A.md"]);
-  assert.equal(reader.read(req).items.length, 1);
-  assert.equal(reader.read({ ...req, topic: "ab" }).items.length, 2);
-  write("A.md", "object C");
-  assert.equal(reader.read(req).items.length, 0);
-  assert.equal(reader.read({ tool: "fetch", topic: "ab", path: decision.path }).status, "missing");
-  assert.equal(reader.read({ tool: "search", topic: "ab", query: "proof" }).status, "missing");
-});
-
-test("excluded working folders cannot inject linked decisions or select an ancestor topic", t => {
-  const { vault, write, start } = setup(t);
-  write("Desk/Open.md", "public reference");
-  const roots = ["Ignored", "Locked", "Desk/Private"];
-  for (const root of roots) write(root + "/Other.md", "other text");
-  confirmAccess(vault);
-  const previous = Store.open(vault);
-  try {
-    for (const root of roots) {
-      const result = saveMemory(previous, {
-        type: "decision", decidedBy: "user", summary: "marker " + root, about: ["Desk/Open.md"],
-        body: "hiddenmarker", confirm: true,
-      }, { agent: "fixture", cwd: join(vault, root) });
-      assert.equal(result.status, "saved");
-    }
-  } finally {
-    previous.close();
-  }
-  const reader = start([{ id: "desk", folders: ["Desk"], exclude: ["desk/private"] }]);
+  write("Agent Memory/legacy.md", "---\ntype: decision\nabout: [A]\ntags: [x]\n---\nunapprovedmarker");
+  const reader = start([{ id: "desk", folders: ["Desk", "Agent Memory"], tags: ["x"], exclude: ["desk/private"] }]);
   const result = reader.read({ tool: "recent", topic: "desk" });
-  assert.deepEqual(result.items.map(item => item.path), ["Desk/Open.md"]);
-  assert.equal(reader.read({ tool: "search", topic: "desk", query: "hiddenmarker" }).status, "missing");
+  assert.deepEqual(result.items.map(item => item.path), ["Desk/A.md"]);
+  assert.equal(reader.read({ tool: "search", topic: "desk", query: "unapprovedmarker" }).status, "missing");
+  for (const path of paths) {
+    assert.equal(reader.read({ tool: "fetch", topic: "desk", path }).status, "missing");
+    assert.ok(existsSync(join(vault, path)));
+  }
   assert.equal(reader.read({ tool: "recent", cwd: join(vault, "Desk/Private") }).status, "select");
 });
 

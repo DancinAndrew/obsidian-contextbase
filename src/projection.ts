@@ -1,11 +1,10 @@
 // Only granted files enter a snapshot. Only selected, current evidence enters the search index.
-import { posix } from "node:path";
+// Pure rules, shared with a future plugin: the host reads files, hashes and tells the time.
+import { expired, passageHolds, type ActiveRecord, type Head } from "./decision.ts";
 import { parseNote, linkTarget } from "./markdown.ts";
 import { noteSignals, type NoteSignals } from "./note-signals.ts";
 import { matchesPath, matchesTopic, type ReadingPolicy, type Topic } from "./reading-policy.ts";
-import { digest, sourceKey } from "./source.ts";
-import { MEMORY_FOLDER, MEMORY_TYPES } from "./store.ts";
-import { isExcluded } from "./vault.ts";
+import { isExcluded, MEMORY_FOLDER, sourceKey, type Hash } from "./rules.ts";
 
 export interface Note {
   path: string;
@@ -23,18 +22,39 @@ export interface VisibleNote extends Note {
   originalLines: string[];
   links: string[];
   sources: Note[];
+  record?: ActiveRecord;
 }
 
-export function inspectNote(vaultId: string, path: string, text: string, mtime: number, policy?: ReadingPolicy): Note {
+// Properties that mark a note as something an agent recorded, wherever the user keeps it.
+const RECORDED = ["source_refs", "decision_id"];
+
+export function inspectNote(hash: Hash, vaultId: string, path: string, text: string, mtime: number,
+  policy?: ReadingPolicy): Note {
   const idProperty = policy?.idProperty ?? "contextbase_id";
   const signals = noteSignals(text, idProperty);
   const { lines, bodyStart } = parseNote(text);
   const memory = path.startsWith(MEMORY_FOLDER + "/") || matchesPath(path, policy?.memoryFolders) ||
-    Object.hasOwn(signals.properties, "source_refs");
+    RECORDED.some(key => Object.hasOwn(signals.properties, key));
   return {
-    path, sourceId: sourceKey(vaultId, path, signals.id), revision: digest(text), mtime,
+    path, sourceId: sourceKey(hash, vaultId, path, signals.id), revision: hash(text), mtime,
     signals, lines, bodyStart, memory, validIdentity: !Object.hasOwn(signals.properties, idProperty) || !!signals.id,
   };
+}
+
+function baseName(path: string): string {
+  return path.split("/").at(-1)!;
+}
+
+// Undefined when the link would climb out of the vault.
+function resolvePath(from: string[], link: string): string | undefined {
+  const parts = [...from];
+  for (const part of link.split("/")) {
+    if (part === "..") {
+      if (!parts.length) return;
+      parts.pop();
+    } else if (part && part !== ".") parts.push(part);
+  }
+  return parts.join("/");
 }
 
 function uniqueIndex(notes: Note[], key: (note: Note) => string) {
@@ -50,7 +70,7 @@ function uniqueIndex(notes: Note[], key: (note: Note) => string) {
 // merely because the other candidate is absent from a particular topic.
 export function catalog(notes: Note[]) {
   const paths = uniqueIndex(notes, n => n.path.normalize("NFC"));
-  const names = uniqueIndex(notes, n => posix.basename(n.path).normalize("NFC"));
+  const names = uniqueIndex(notes, n => baseName(n.path).normalize("NFC"));
   const ids = uniqueIndex(notes, n => n.sourceId);
   const valid = (note: Note) => !!ids.get(note.sourceId) && !!paths.get(note.path.normalize("NFC")) &&
     note.validIdentity;
@@ -58,10 +78,9 @@ export function catalog(notes: Note[]) {
     if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(target) || /[\\\u0000-\u001f]/.test(target)) return;
     const link = target.normalize("NFC").replace(/\.md$/i, "") + ".md";
     if (!link.includes("/")) return names.get(link) ?? undefined;
-    const path = link.startsWith("./") || link.startsWith("../")
-      ? posix.join(posix.dirname(from.path), link)
-      : posix.normalize(link.replace(/^\//, ""));
-    return paths.get(path) ?? undefined;
+    const relative = link.startsWith("./") || link.startsWith("../");
+    const path = resolvePath(relative ? from.path.split("/").slice(0, -1) : [], link);
+    return path === undefined ? undefined : paths.get(path) ?? undefined;
   }
   return { paths, ids, valid, resolve, notes };
 }
@@ -75,76 +94,89 @@ function safeLine(line: string): string {
     .replace(/!?\[[^\]]*\]\[[^\]]*\]/g, "[link]");
 }
 
-export function project(index: ReturnType<typeof catalog>, topic: Topic): VisibleNote[] {
-  const selected = new Set<Note>();
+export interface Governance {
+  heads: ReadonlyMap<string, Head>;
+  now: number;
+  hash: Hash;
+}
+
+// Why a recorded decision is held back. "source" means a cited note is gone or out of reach, which
+// must not be reported to an agent: it would reveal that a hidden note exists.
+export type Doubt = "source" | "changed" | "expired" | "missing" | "conflict" | "unrecorded";
+
+export interface Selection {
+  notes: Map<Note, ActiveRecord | undefined>;
+  doubts: Array<{ decisionId: string; reason: Doubt }>;
+}
+
+export type Catalog = ReturnType<typeof catalog>;
+
+export function select(index: Catalog, topic: Topic, { heads, now, hash }: Governance): Selection {
+  const notes: Selection["notes"] = new Map();
+  const doubts: Selection["doubts"] = [];
   const eligible = (n: Note) => index.valid(n) && !isExcluded(n.path, topic.exclude ?? []);
   const ordinary = (n: Note) => !n.memory && eligible(n);
   for (const n of index.notes) {
-    if (ordinary(n) && matchesTopic(topic, n.path, n.signals)) selected.add(n);
+    if (ordinary(n) && matchesTopic(topic, n.path, n.signals)) notes.set(n, undefined);
   }
   // Single hop from explicitly configured hubs. A linked note cannot widen the grant.
   for (const hub of topic.hubs ?? []) {
     const root = index.paths.get(hub.normalize("NFC"));
     if (!root || !ordinary(root)) continue;
-    selected.add(root);
+    notes.set(root, undefined);
     for (const target of root.signals.links) {
       const linked = index.resolve(root, target);
-      if (linked && ordinary(linked)) selected.add(linked);
+      if (linked && ordinary(linked)) notes.set(linked, undefined);
     }
   }
+  const sources = new Set(notes.keys());
 
-  const dependencies = new Map<Note, Note[]>();
-  const replaced = new Set<Note>();
-  const previous = new Map<Note, Note>();
-  const competing = new Set<Note>();
+  // Approval comes from the host's records. A note's own words can only cast doubt on it.
+  const copies = new Map<string, Note[]>();
   for (const n of index.notes) {
-    if (!n.memory) continue;
-    const p = n.signals.properties;
-    const priorName = p.supersedes?.[0];
-    if (priorName) {
-      const prior = index.resolve(n, linkTarget(priorName));
-      if (!prior?.memory) continue;
-      if (replaced.has(prior)) competing.add(prior);
-      replaced.add(prior);
-      previous.set(n, prior);
-    }
-    if (!eligible(n) || !MEMORY_TYPES.some(t => t === p.type?.[0])) continue;
-    if (p.cwd?.some(path => path !== "." && isExcluded(path, topic.exclude ?? []))) continue;
-    // Untethered legacy summaries cannot establish freshness. Never guess from cwd,
-    // topic tags or the current meaning of a short wiki link.
-    const refs = p.source_refs ?? [];
-    if (!refs.length || refs.length !== p.about?.length) continue;
-    const sources: Note[] = [];
-    for (const [i, ref] of refs.entries()) {
-      const [id, revision] = ref.split("@");
-      const source = id ? index.ids.get(id) : undefined;
-      const target = index.resolve(n, linkTarget(p.about[i]!));
-      if (!source || target !== source || !selected.has(source) ||
-          source.revision !== revision || ref !== source.sourceId + "@" + revision) break;
-      sources.push(source);
-    }
-    if (sources.length === refs.length) dependencies.set(n, sources);
+    const id = n.memory ? n.signals.properties.decision_id?.[0] : undefined;
+    if (id) copies.set(id, [...copies.get(id) ?? [], n]);
   }
-
-  // A fork, unresolved predecessor or cycle cannot produce a single current decision.
-  for (const n of dependencies.keys()) {
-    if (replaced.has(n)) continue;
-    const visited = new Set<Note>();
-    let prior = previous.get(n);
-    while (prior && !visited.has(prior) && dependencies.has(prior) && !competing.has(prior)) {
-      visited.add(prior);
-      prior = previous.get(prior);
+  for (const [decisionId, head] of heads) {
+    // Approved wording may draw on anything in its topic, so it does not follow a source elsewhere.
+    if (head.state !== "active" || head.record.topic !== topic.id) continue;
+    const { record } = head;
+    const doubt = (reason: Doubt) => doubts.push({ decisionId, reason });
+    const cited = record.sources.map(c => index.ids.get(c.sourceId));
+    if (cited.some(n => !n || !sources.has(n))) { doubt("source"); continue; }
+    const found = copies.get(decisionId) ?? [];
+    // A note newer than the newest record means that records were lost, not that the older one is back.
+    if (found.some(n => Number(n.signals.properties.decision_revision?.[0]) > record.revision)) { doubt("conflict"); continue; }
+    if (expired(record.expires, now)) { doubt("expired"); continue; }
+    if (record.sources.some((c, i) => cited[i]!.revision !== c.revision && !passageHolds(hash, cited[i]!.lines, c))) {
+      doubt("changed");
+      continue;
     }
-    if (!prior) selected.add(n);
+    const approved = found.filter(n => n.revision === record.note && eligible(n));
+    if (approved.length === 1) notes.set(approved[0]!, record);
+    else doubt(approved.length ? "conflict" : "missing");
   }
+  for (const [decisionId, found] of copies) {
+    const head = heads.get(decisionId);
+    if (head && head.state !== "conflict") continue;
+    const here = found.some(n => n.signals.properties.topic?.[0] === topic.id && n.signals.properties.about?.length &&
+      n.signals.properties.about.every(link => sources.has(index.resolve(n, linkTarget(link))!)));
+    if (here) doubts.push({ decisionId, reason: head ? "conflict" : "unrecorded" });
+  }
+  return { notes, doubts };
+}
 
-  return [...selected].map(n => {
+export function present(index: Catalog, { notes }: Selection): VisibleNote[] {
+  return [...notes].map(([n, record]) => {
     const links = new Set<string>();
     for (const target of n.signals.links) {
       const linked = index.resolve(n, target);
-      if (linked && selected.has(linked)) links.add(linked.path);
+      if (linked && notes.has(linked)) links.add(linked.path);
     }
     const lines = n.lines.map((line, i) => i < n.bodyStart ? "" : safeLine(line));
-    return { ...n, originalLines: n.lines, lines, links: [...links].sort(), sources: dependencies.get(n) ?? [] };
+    return {
+      ...n, originalLines: n.lines, lines, links: [...links].sort(),
+      sources: record?.sources.map(c => index.ids.get(c.sourceId)!) ?? [], ...(record ? { record } : {}),
+    };
   });
 }

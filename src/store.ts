@@ -10,11 +10,11 @@ import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { ensureContextbaseDir, localFile, approvedConfig, type VaultConfig } from "./config.ts";
 import { chunkLines, field, linkTarget, listField, parseNote, type Chunk } from "./markdown.ts";
 import { finalScore, type RankFacts } from "./rank.ts";
-import { indexText, matchQuery, tokenize, type TokenizerName } from "./text.ts";
+import { MEMORY_FOLDER, MEMORY_TYPES } from "./rules.ts";
+import { indexText, jaccard, matchQuery, tokenize, type TokenizerName } from "./text.ts";
 import { isExcluded, locationOf, scanVault, type VaultFile } from "./vault.ts";
 
-export const MEMORY_FOLDER = "Agent Memory";
-export const MEMORY_TYPES = ["decision", "progress", "fact"] as const;
+export { MEMORY_FOLDER, MEMORY_TYPES };
 const SCHEMA_VERSION = "3"; // Discard old indexes that can contain memories with inaccessible sources.
 
 export interface MemoryInfo {
@@ -586,13 +586,6 @@ function findNext(body: string[]): string | null {
     if (match) return match[1]!.trim();
   }
   return null;
-}
-
-export function jaccard(a: Set<string>, b: Set<string>): number {
-  if (a.size === 0 || b.size === 0) return 0;
-  let shared = 0;
-  for (const item of a) if (b.has(item)) shared++;
-  return shared / (a.size + b.size - shared);
 }
 
 export function clip(text: string, max: number): string {

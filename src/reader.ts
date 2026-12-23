@@ -2,7 +2,8 @@ import { realpathSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { allowedTools, approvedConfig, type VaultConfig } from "./config.ts";
 import { chunkLines } from "./markdown.ts";
-import { catalog, inspectNote, project, type Note, type VisibleNote } from "./projection.ts";
+import { loadHead, loadHeads } from "./ledger.ts";
+import { catalog, inspectNote, present, select, type Catalog, type Note, type Selection, type VisibleNote } from "./projection.ts";
 import { matchesPath, type Profile, type Topic } from "./reading-policy.ts";
 import { digest, readSource, vaultKey } from "./source.ts";
 import { indexText, matchQuery, tokenize, type TokenizerName } from "./text.ts";
@@ -31,10 +32,10 @@ function evidence({ note, first, last }: Passage) {
   const raw = note.lines.slice(first - 1, last).join("\n");
   const original = note.originalLines.slice(first - 1, last).join("\n");
   const max = 6000;
-  const type = note.memory ? note.signals.properties.type?.[0] : undefined;
+  const { record } = note;
   return {
-    ...citation(note), kind: note.memory ? "memory" : "note", type,
-    ...(type === "decision" ? { decisionId: note.sourceId, decisionRevision: note.revision } : {}),
+    ...citation(note), kind: record ? "memory" : "note", type: record?.type,
+    ...(record ? { decisionId: record.decisionId, decisionRevision: record.revision, approvedAt: record.at } : {}),
     startLine: first, endLine: last, passageRevision: digest(original), redacted: raw !== original,
     text: raw.slice(0, max), truncated: raw.length > max,
     links: note.links, sources: note.sources.map(citation),
@@ -49,6 +50,7 @@ export interface ReadResult {
   policyVersion?: string;
   topic?: string;
   topics?: string[];
+  needsReview?: number; // decisions in this topic that can't be confirmed right now. Never their wording.
   items: ReturnType<typeof evidence>[];
 }
 
@@ -102,7 +104,7 @@ class PassageIndex {
     const result = emptyResult("missing");
     const limit = req.limit ?? 5;
     if (!Number.isInteger(limit) || limit < 1 || limit > 50) return emptyResult("denied");
-    const matches = (p: Passage) => !req.kind || req.kind === "all" || req.kind === (p.note.memory ? "memory" : "note");
+    const matches = (p: Passage) => !req.kind || req.kind === "all" || req.kind === (p.note.record ? "memory" : "note");
     if (req.tool === "fetch") {
       const note = this.first.get(req.path ?? "")?.note;
       if (!note) return result;
@@ -115,7 +117,7 @@ class PassageIndex {
       result.items.push(evidence({ note, first, last }));
     } else if (req.tool === "recent") {
       result.items = [...this.first.values()].filter(matches).sort((a, b) =>
-        Number(b.note.memory) - Number(a.note.memory) || b.note.mtime - a.note.mtime ||
+        Number(!!b.note.record) - Number(!!a.note.record) || b.note.mtime - a.note.mtime ||
         (a.note.path < b.note.path ? -1 : 1)).slice(0, limit).map(evidence);
     } else {
       const match = matchQuery(tokenize(req.query ?? "", this.tokenizer).slice(0, 128));
@@ -165,10 +167,10 @@ export class TopicReader {
   private indexKey?: string;
   private closed = false;
 
-  constructor(vault: string) {
+  constructor(vault: string, profileId = process.env.CONTEXTBASE_PROFILE ?? "default") {
     this.root = realpathSync.native(vault);
     this.vaultId = vaultKey(this.root);
-    this.profileId = process.env.CONTEXTBASE_PROFILE ?? "default";
+    this.profileId = profileId;
     const config = approvedConfig(this.root);
     if (!config.reading) throw new Error("Missing reading policy");
     this.policyVersion = this.version(config);
@@ -202,7 +204,7 @@ export class TopicReader {
       const cached = this.cache.get(file.path);
       // Metadata alone misses same-size rewrites and offline edits with restored timestamps.
       const note = cached && cached.mtime === file.mtimeMs && cached.revision === digest(text)
-        ? cached : inspectNote(this.vaultId, file.path, text, file.mtimeMs, config.reading);
+        ? cached : inspectNote(digest, this.vaultId, file.path, text, file.mtimeMs, config.reading);
       notes.set(file.path, note);
     }
     const unchanged = notes.size === this.cache.size && [...notes].every(([p, n]) => this.cache.get(p) === n);
@@ -211,13 +213,13 @@ export class TopicReader {
     return catalog([...notes.values()]);
   }
 
-  private select(req: ReadRequest, topics: Topic[], index: ReturnType<typeof catalog>) {
+  private choose(req: ReadRequest, topics: Topic[], index: Catalog, pick: (topic: Topic) => Selection) {
     const explicit = req.topic ?? process.env.CONTEXTBASE_TOPIC;
     if (explicit !== undefined) return topics.find(t => t.id === explicit);
     if (req.active !== undefined) {
       const active = index.paths.get(req.active.normalize("NFC"));
       if (!active) return;
-      const hits = topics.filter(t => project(index, t).some(n => n.path === active.path));
+      const hits = topics.filter(t => pick(t).notes.has(active));
       return hits.length === 1 ? hits[0] : undefined;
     }
     const location = locationOf(this.root, req.cwd);
@@ -226,19 +228,38 @@ export class TopicReader {
     return hits.length === 1 ? hits[0] : undefined;
   }
 
+  // Undefined when the profile doesn't exist (any more) or the rules changed since this reader started.
+  private rules() {
+    const config = approvedConfig(this.root);
+    if (this.version(config) !== this.policyVersion) return;
+    const profile = grant(config, this.profileId);
+    if (!config.reading || !profile) return;
+    const topics = config.reading.topics.filter(t => profile.topics.includes(t.id)).map(t => ({
+      ...t, exclude: [...config.exclude, ...(profile.deny ?? []), ...(t.exclude ?? [])],
+    }));
+    return { config, profile, topics };
+  }
+
+  // What this profile can see of one topic now, for checking a proposal against the same rules as a read.
+  view(topicId: string) {
+    const rules = this.closed ? undefined : this.rules();
+    const topic = rules?.topics.find(t => t.id === topicId);
+    if (!rules || !topic) return;
+    const index = this.snapshot(rules.config, rules.profile);
+    const heads = loadHeads(this.root, this.vaultId);
+    return { ...rules, topic, index, heads, vaultId: this.vaultId, selection: select(index, topic, { heads, now: Date.now(), hash: digest }) };
+  }
+
   read(req: ReadRequest): ReadResult {
     if (this.closed) return emptyResult("unavailable");
     try {
-      const config = approvedConfig(this.root);
-      if (this.version(config) !== this.policyVersion) {
+      const rules = this.rules();
+      if (!rules) {
         this.close();
         return emptyResult("denied");
       }
-      const profile = grant(config, this.profileId);
-      if (!config.reading || !profile || !allowedTools(config).includes(req.tool)) return emptyResult("denied");
-      const topics = config.reading.topics.filter(t => profile.topics.includes(t.id)).map(t => ({
-        ...t, exclude: [...config.exclude, ...(profile.deny ?? []), ...(t.exclude ?? [])],
-      }));
+      const { config, profile, topics } = rules;
+      if (!allowedTools(config).includes(req.tool)) return emptyResult("denied");
       const meta = { vaultId: this.vaultId, policyVersion: this.policyVersion, delivery: profile.delivery ?? ("passages" as const) };
       const requested = req.topic ?? process.env.CONTEXTBASE_TOPIC;
       if (requested !== undefined && !profile.topics.includes(requested)) return { ...emptyResult("denied"), ...meta };
@@ -248,14 +269,22 @@ export class TopicReader {
           return { ...emptyResult("select"), ...meta, topics: profile.topics };
       }
       const index = this.snapshot(config, profile);
-      const topic = this.select(req, topics, index);
+      const governance = { heads: loadHeads(this.root, this.vaultId), now: Date.now(), hash: digest };
+      const pick = (t: Topic) => select(index, t, governance);
+      const topic = this.choose(req, topics, index, pick);
       if (!topic) return { ...emptyResult("select"), ...meta, topics: profile.topics };
-      if (!this.index || this.indexKey !== topic.id) {
+      const selection = pick(topic);
+      // Approvals, withdrawals and expiry change the selection without changing any note.
+      const records = [...selection.notes.values()].flatMap(r => r ? [r.decisionId, r.revision] : []);
+      const key = JSON.stringify([topic.id, records]);
+      if (!this.index || this.indexKey !== key) {
         this.clearIndex();
-        this.index = new PassageIndex(project(index, topic), config.tokenizer);
-        this.indexKey = topic.id;
+        this.index = new PassageIndex(present(index, selection), config.tokenizer);
+        this.indexKey = key;
       }
       const result = this.index.query(req);
+      const needsReview = selection.doubts.filter(d => d.reason !== "source").length;
+      if (needsReview) result.needsReview = needsReview;
       if (profile.delivery === "references") {
         for (const item of result.items) {
           item.text = "";
@@ -277,6 +306,12 @@ export class TopicReader {
           this.clearIndex();
           return { ...emptyResult("stale"), ...meta, topic: topic.id };
         }
+      }
+      for (const item of result.items) {
+        if (item.decisionId === undefined) continue;
+        const head = loadHead(this.root, this.vaultId, item.decisionId);
+        if (head?.state !== "active" || head.record.revision !== item.decisionRevision)
+          return { ...emptyResult("stale"), ...meta, topic: topic.id };
       }
       // A policy change while scanning must invalidate the in-flight delivery too.
       if (this.version(approvedConfig(this.root)) !== this.policyVersion) {

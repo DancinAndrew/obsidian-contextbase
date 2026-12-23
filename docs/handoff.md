@@ -1,5 +1,12 @@
 # Contextbase 開發交接
 
+## M6 第一片｜2026-12-23
+
+- main 4bbf4d4 工作樹，macOS arm64，Node 26.13.1，保留前輪未提交修改。先重跑並確認 M5 的 101 項測試、48 題評估、M4 證據比對、設計驗例與離線套件測試，再動工。
+- 完成提案、本人核准、同版競爭、撤回與中斷補完，[規則、限制與驗收](m6.md)。新增 `src/{rules,decision,ledger,proposals,review}.ts`、`test/m6-*.test.ts`、`scripts/m6-bench.ts`。調整 `src/{projection,reader,source,store,vault,text,memory,config,server,commands,cli}.ts`、`test/m5-reader.test.ts`、`scripts/package-smoke.sh`。測試 126/126。
+- 接手先跑 `node --test test/m6-*.test.ts`。下一步是桌面外掛，沿用 `decision.ts`、`projection.ts` 與相同紀錄格式。核准入口只能由使用者介面呼叫，不得加進 MCP。
+- 正式庫、客戶端設定、原生記憶、SKHub 與 Muse 均未變更。以下 M5 摘要保留當時狀態。
+
 ## 交回 Obsidian 主代理｜2026-12-23
 
 Contextbase 已完成 M5 共用唯讀核心與隔離驗收。同一篇 Markdown 可以由資料夾、標籤、屬性、入口連結或手動選集找到。無須按資料夾或代理各維護一份記憶。新模式需明確啟用，先限權再選題，來源改版後拒絕舊版取文。101 項測試通過。三個模擬 MCP 客戶端與 CLI 取得相同原段與版本，真實 Codex、Claude Code、Antigravity 六向及涉及 Muse 的另六向均 **NOT RUN**。下一階段 M6 做寫入核准、衝突、撤回重建與 Obsidian 桌面外掛。M7 再驗真實交接。正式庫暫停導入，未替換 Personal 設定，原生記憶、SKHub、Muse 收件維持現狀。無錄影或發布需求。
