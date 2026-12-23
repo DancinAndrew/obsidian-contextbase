@@ -1,0 +1,9 @@
+{
+  "id": "contextbase",
+  "name": "Contextbase",
+  "version": "0.0.0",
+  "minAppVersion": "1.8.7",
+  "description": "Choose which notes AI agents can read, and approve what they remember before it counts.",
+  "author": "Andrew Hsueh",
+  "isDesktopOnly": true
+}

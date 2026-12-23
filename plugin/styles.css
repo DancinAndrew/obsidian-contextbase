@@ -1,0 +1,310 @@
+/* Colors, sizes and spacing come from Obsidian's own variables, so themes and dark mode apply. */
+.contextbase-panel,
+.contextbase-modal,
+.contextbase-settings {
+  overflow-wrap: anywhere;
+}
+
+.contextbase-muted {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.contextbase-panel :is(button, summary, [tabindex="0"]):focus-visible,
+.contextbase-modal :is(button, summary, [tabindex="0"]):focus-visible,
+.contextbase-settings :is(button, summary, [tabindex="0"]):focus-visible {
+  outline: 2px solid var(--background-modifier-border-focus);
+  outline-offset: 1px;
+}
+
+/* Panel */
+.contextbase-section {
+  margin-block-end: var(--size-4-6);
+}
+
+.contextbase-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  margin: 0;
+  font-size: var(--font-ui-medium);
+}
+
+.contextbase-count {
+  padding-inline: var(--size-4-2);
+  border-radius: var(--radius-s);
+  background-color: var(--background-modifier-hover);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-normal);
+}
+
+.contextbase-section > p {
+  margin-block: var(--size-4-1) var(--size-4-2);
+}
+
+.contextbase-row {
+  display: flex;
+  align-items: center;
+  margin-block-end: var(--size-4-2);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background-color: var(--background-primary);
+}
+
+.contextbase-row.is-attention {
+  border-inline-start: 3px solid var(--text-warning);
+}
+
+.contextbase-row.is-unconfirmed {
+  border-style: dashed;
+  background-color: transparent;
+}
+
+.contextbase-row.is-unconfirmed .contextbase-title {
+  color: var(--text-muted);
+  font-style: italic;
+  font-weight: var(--font-normal);
+}
+
+.contextbase-panel button.contextbase-open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--size-2-1);
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  padding: var(--size-4-2);
+  border: none;
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+  text-align: start;
+  white-space: normal;
+}
+
+.contextbase-panel button.contextbase-open:hover {
+  background-color: var(--background-modifier-hover);
+}
+
+.contextbase-title {
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+}
+
+.contextbase-note {
+  font-size: var(--font-ui-smaller);
+}
+
+.contextbase-panel .contextbase-row > button.contextbase-withdraw {
+  flex: none;
+  height: auto;
+  margin-inline: var(--size-4-1) var(--size-4-2);
+  padding: var(--size-4-1) var(--size-4-2);
+  font-size: var(--font-ui-smaller);
+}
+
+/* Messages */
+.contextbase-callout {
+  margin-block: var(--size-4-2);
+  padding: var(--size-4-2) var(--size-4-3);
+  border-inline-start: 3px solid var(--interactive-accent);
+  border-radius: var(--radius-s);
+  background-color: var(--background-secondary-alt);
+  font-size: var(--font-ui-small);
+}
+
+.contextbase-callout.is-warning {
+  border-color: var(--text-warning);
+}
+
+.contextbase-callout.is-error {
+  border-color: var(--text-error);
+}
+
+.contextbase-callout > button {
+  margin-block-start: var(--size-4-2);
+}
+
+/* Dialogs */
+.contextbase-summary {
+  margin-block: 0 var(--size-4-2);
+}
+
+.contextbase-modal .modal-content:focus {
+  outline: none;
+}
+
+.contextbase-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--size-2-1) var(--size-4-3);
+  margin-block: var(--size-4-2);
+  font-size: var(--font-ui-small);
+}
+
+.contextbase-facts dt {
+  color: var(--text-muted);
+}
+
+.contextbase-facts dd {
+  margin: 0;
+}
+
+.contextbase-text {
+  margin: var(--size-4-2) 0;
+  padding: var(--size-4-2) var(--size-4-3);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  background-color: var(--background-primary-alt);
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+blockquote.contextbase-text {
+  border-inline-start: 3px solid var(--background-modifier-border-hover);
+}
+
+.contextbase-part {
+  margin-block-start: var(--size-4-4);
+}
+
+.contextbase-part > h4 {
+  margin-block: 0 var(--size-4-2);
+}
+
+.contextbase-modal button.contextbase-link {
+  height: auto;
+  padding: 0;
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--link-color);
+  text-align: start;
+  text-decoration: underline;
+  white-space: normal;
+}
+
+.contextbase-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--size-4-2);
+}
+
+.contextbase-card {
+  padding: var(--size-4-2);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+}
+
+.contextbase-card.is-proposal {
+  border-color: var(--interactive-accent);
+}
+
+.contextbase-comparison {
+  margin-block: var(--size-4-2);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  user-select: text;
+}
+
+.contextbase-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-3);
+  padding: var(--size-4-1) var(--size-4-2);
+  border-block-end: 1px solid var(--background-modifier-border);
+}
+
+.contextbase-line {
+  display: grid;
+  grid-template-columns: 1.5em 1fr;
+  min-height: 1.5em;
+  padding-inline: var(--size-4-2);
+  white-space: pre-wrap;
+}
+
+.contextbase-line :is(del, ins) {
+  text-decoration: none;
+}
+
+.contextbase-line.is-removed {
+  background-color: rgba(var(--color-red-rgb), 0.15);
+}
+
+.contextbase-line.is-added {
+  background-color: rgba(var(--color-green-rgb), 0.15);
+}
+
+.contextbase-line.is-folded {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.contextbase-consequences {
+  margin-block-start: var(--size-4-4);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.contextbase-consequences p {
+  margin-block: var(--size-4-1);
+}
+
+.contextbase-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  margin-block-start: var(--size-4-3);
+}
+
+.contextbase-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Settings */
+.contextbase-topic {
+  margin-block-end: var(--size-4-6);
+  padding-inline-start: var(--size-4-3);
+  border-inline-start: 2px solid var(--background-modifier-border);
+}
+
+.contextbase-folders {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--size-4-1);
+}
+
+.contextbase-folder {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-2-1);
+  padding-inline-start: var(--size-4-2);
+  border-radius: var(--radius-s);
+  background-color: var(--background-modifier-hover);
+  font-size: var(--font-ui-smaller);
+}
+
+.contextbase-settings button.contextbase-remove {
+  height: auto;
+  padding: var(--size-2-1) var(--size-4-2);
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.contextbase-files {
+  margin-block: var(--size-4-2);
+  font-size: var(--font-ui-small);
+}
+
+.contextbase-files ul {
+  max-height: 16em;
+  overflow-y: auto;
+}
+
+.contextbase-result {
+  margin-block: var(--size-4-4) var(--size-4-8);
+}

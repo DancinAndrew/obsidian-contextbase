@@ -6,7 +6,7 @@
 
 *Real output on the repository's fake demo vault (a Kyoto trip plan; note text is Chinese). An MCP client saves a decision, then a newer decision that replaces it. `contextbase search` puts the current decision first, above matching notes, and pushes the replaced one down with a REPLACED mark.*
 
-**Local development build. Real client handoffs and the Obsidian community plugin are pending.** Contextbase is an MCP server (MCP, the Model Context Protocol, is the standard way agents call outside tools) plus session hooks. Agents save decisions and progress as ordinary Markdown notes in your vault, and any agent can find them again in a later session.
+**Local development build. The Obsidian desktop plugin works on test vaults but is not published, and handoffs between real clients are untested.** Contextbase is an MCP server (MCP, the Model Context Protocol, is the standard way agents call outside tools) plus session hooks. Agents save decisions and progress as ordinary Markdown notes in your vault, and any agent can find them again in a later session.
 
 ## Scoped reading (M5, opt-in)
 
@@ -14,7 +14,11 @@ Keep notes where they are. A topic can combine folders, exact or nested tags, pr
 
 Use the [synthetic walkthrough and test record](docs/m5.md) with the [example policy](docs/m5-example.json). A vault with an approved `reading` policy exposes only `search`, `fetch` and `recent`, plus `propose` if its `tools` list names it. The reader checks all granted Markdown locally on each lookup and builds the selected topic's search index in memory. A profile can return just references. File names and search matches can still reveal information.
 
-With `propose`, an agent can suggest a decision and cite the lines it rests on. Nothing changes until the user approves it with `contextbase approve` in a terminal. See [how approval, replacement and withdrawal work](docs/m6.md) and their limits.
+With `propose`, an agent can suggest a decision or a fact and cite the lines it rests on. It has no effect until the user approves it, in the [desktop plugin](#desktop-plugin-not-published-yet) or with `contextbase approve` in a terminal. Progress is different: an agent records it at once, but it is listed apart as unconfirmed, can't replace anything and ends after 14 days at most. When a note or a cited passage changes, the decision is held back until the user confirms it again, puts the approved note back or withdraws it. See [the rules and their limits](docs/m6.md) and [who controls what](docs/responsibilities.md).
+
+### Desktop plugin (not published yet)
+
+The plugin shows what agents may read before you allow it, what waits for approval with its evidence, and why a decision is held back. It uses the same rules and files as the command line. Build it with `npm run plugin:build` and copy the contents of `plugin/dist/` to `.obsidian/plugins/contextbase/` in a **test vault**. English and Traditional Chinese, desktop only. It is built for Obsidian 1.8.7 or later but has only been tried on 1.15.1 for macOS.
 
 **The sections below describe the original mode**, which remains available in vaults without a `reading` policy. The screenshot, persistent index, write tool and save reminders apply to that mode. Keep both modes on test data until the remaining acceptance work is complete.
 
@@ -57,8 +61,7 @@ After [installing from source](#install-from-source-for-now), try it on a copy o
 
 ```bash
 scripts/demo-setup.sh ~/contextbase-demo        # copy of the fake vault, no memories yet
-contextbase access --vault ~/contextbase-demo   # inspect visible paths first
-contextbase access --vault ~/contextbase-demo --yes
+contextbase access --vault ~/contextbase-demo   # lists what agents may read, then asks you to type a code
 contextbase search 嵐山 --vault ~/contextbase-demo
 contextbase init --vault ~/contextbase-demo     # prints the changes; add --yes to apply
 ```
@@ -96,8 +99,7 @@ Install from the packed file rather than with `npm install -g .`, which only lin
 Only use a synthetic vault for now. Inspect the file list and exclusions, then explicitly confirm access. Review the installation plan separately before applying it.
 
 ```bash
-contextbase access --vault ~/path/to/vault
-contextbase access --vault ~/path/to/vault --yes
+contextbase access --vault ~/path/to/vault   # lists what agents may read, then asks you to type a code
 contextbase init --vault ~/path/to/vault
 contextbase init --vault ~/path/to/vault --yes
 ```
@@ -174,6 +176,9 @@ The digest is computed from memory notes, stays under 1,500 characters, and neve
 | `contextbase recent` | Print the digest a new session would see |
 | `contextbase index` | Bring the index up to date and print counts |
 | `contextbase exclude add <folder>` | Keep a folder out of the index and out of `fetch` |
+| `contextbase access` | List what agents may read and confirm it |
+| `contextbase proposals`, `approve`, `reject` | With a `reading` policy: see what agents proposed and decide |
+| `contextbase decisions`, `withdraw`, `reconfirm`, `restore-note` | With a `reading` policy: see decisions and why any is held back, end one, confirm it as it is now, or put the approved note back |
 | `contextbase serve` / `hook` | What the clients run; you do not call these yourself |
 
 Every command takes `--vault <path>`, or reads `CONTEXTBASE_VAULT`.
@@ -192,7 +197,7 @@ Every command takes `--vault <path>`, or reads `CONTEXTBASE_VAULT`.
 ```
 
 - `tools` defaults to all four after explicit consent. The comma-separated `CONTEXTBASE_TOOLS` can only narrow the set in its own process. Empty, unknown or disjoint lists fail closed. Set `"tools":["save"]` in the vault for write-only clients, including hooks. A server-only environment variable cannot configure a separate hook process. Save-only still indexes approved files for validation and duplicate checks.
-- `access` lists paths without indexing bodies. Its separate `--yes` confirms rules for existing and future Markdown files at this location. Missing consent, invalid settings or a rule change block access. Preview again, confirm and restart all clients. An existing installation also needs confirmation. Stop old binaries before changing rules.
+- `access` lists paths without indexing bodies. The first confirmation, and any change that may widen access, asks you to type a code in a terminal. `--yes` does not replace that. It only confirms rules that are unchanged or tighter. The rules cover existing and future Markdown files at this location. Missing consent, invalid settings or a rule change block access until you confirm, then restart all clients. An existing installation also needs confirmation. Stop old binaries before changing rules.
 - `exclude`: folders kept out of the index and refused by `fetch`. Folders that start with a dot and `node_modules` are always skipped.
 - `saveDeny`: a memory that mentions one of these words is not written.
 - `tokenizer`: `bigram` (default) or `segmenter`. Changing it rebuilds the index.

@@ -1,13 +1,17 @@
-import { realpathSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { allowedTools, approvedConfig, type VaultConfig } from "./config.ts";
+import { firstIdOf } from "./decision.ts";
 import { chunkLines } from "./markdown.ts";
 import { loadHead, loadHeads } from "./ledger.ts";
-import { catalog, inspectNote, present, select, type Catalog, type Note, type Selection, type VisibleNote } from "./projection.ts";
+import {
+  backing, present, safeText, select, type Catalog, type Governance, type Note, type Selection, type VisibleNote,
+} from "./projection.ts";
+import { memoryFolder, progress, readProposal, type Progress } from "./proposals.ts";
 import { matchesPath, type Profile, type Topic } from "./reading-policy.ts";
-import { digest, readSource, vaultKey } from "./source.ts";
+import { TopicScope } from "./scope.ts";
+import { digest, readSource } from "./source.ts";
 import { indexText, matchQuery, tokenize, type TokenizerName } from "./text.ts";
-import { isExcluded, locationOf, scanVault } from "./vault.ts";
+import { isExcluded, locationOf } from "./vault.ts";
 
 export interface ReadRequest {
   tool: "search" | "fetch" | "recent";
@@ -52,7 +56,22 @@ export interface ReadResult {
   topics?: string[];
   needsReview?: number; // decisions in this topic that can't be confirmed right now. Never their wording.
   items: ReturnType<typeof evidence>[];
+  unconfirmed?: Unconfirmed[]; // what agents say they did. Never mixed with `items`
 }
+
+export interface Unconfirmed {
+  operation: string;
+  summary: string;
+  text: string;
+  proposedBy: string;
+  recordedAt: string;
+  expiresAt: string;
+  sources: Array<{ path: string; sourceId: string; revision: string }>;
+  truncated?: boolean;
+}
+
+// All unconfirmed texts of one answer together, which is as much as one passage may have.
+const UNCONFIRMED = { entries: 5, text: 6000 } as const;
 
 export function emptyResult(status: Status): ReadResult {
   return { status, checkedAt: new Date().toISOString(), items: [] };
@@ -143,42 +162,9 @@ class PassageIndex {
   }
 }
 
-function grant(config: VaultConfig, id: string): Profile | undefined {
-  return config.reading?.profiles.find(profile => profile.id === id);
-}
-
-// The local consent preview must show the same upper bound as the reader, before inspecting bodies.
-export function scanGrant(root: string, config: VaultConfig, profile: Profile) {
-  return scanVault(root, [...config.exclude, ...(profile.deny ?? [])], {
-    strict: true,
-    include: (path, folder) => matchesPath(path, profile.allow) ||
-      (folder && profile.allow.some(p => matchesPath(p, [path]))),
-  }).sort((a, b) => a.path < b.path ? -1 : 1);
-}
-
-// The host binds the profile before any tool input or client handshake is accepted.
-export class TopicReader {
-  private root: string;
-  private profileId: string;
-  private vaultId: string;
-  private policyVersion: string;
-  private cache = new Map<string, Note>();
+export class TopicReader extends TopicScope {
   private index?: PassageIndex;
   private indexKey?: string;
-  private closed = false;
-
-  constructor(vault: string, profileId = process.env.CONTEXTBASE_PROFILE ?? "default") {
-    this.root = realpathSync.native(vault);
-    this.vaultId = vaultKey(this.root);
-    this.profileId = profileId;
-    const config = approvedConfig(this.root);
-    if (!config.reading) throw new Error("Missing reading policy");
-    this.policyVersion = this.version(config);
-  }
-
-  private version(config: VaultConfig) {
-    return digest(JSON.stringify([this.vaultId, config, this.profileId, allowedTools(config)]));
-  }
 
   private clearIndex() {
     this.index?.db.close();
@@ -186,31 +172,17 @@ export class TopicReader {
     this.indexKey = undefined;
   }
 
-  close() {
+  protected override notesChanged() {
     this.clearIndex();
-    this.cache.clear();
-    this.closed = true;
+  }
+
+  override close() {
+    this.clearIndex();
+    super.close();
   }
 
   indexBytes(): number {
     return this.index?.bytes() ?? 0;
-  }
-
-  private snapshot(config: VaultConfig, profile: Profile) {
-    const files = scanGrant(this.root, config, profile);
-    const notes = new Map<string, Note>();
-    for (const file of files) {
-      const text = readSource(this.root, file.path);
-      const cached = this.cache.get(file.path);
-      // Metadata alone misses same-size rewrites and offline edits with restored timestamps.
-      const note = cached && cached.mtime === file.mtimeMs && cached.revision === digest(text)
-        ? cached : inspectNote(digest, this.vaultId, file.path, text, file.mtimeMs, config.reading);
-      notes.set(file.path, note);
-    }
-    const unchanged = notes.size === this.cache.size && [...notes].every(([p, n]) => this.cache.get(p) === n);
-    if (!unchanged) this.clearIndex();
-    this.cache = notes;
-    return catalog([...notes.values()]);
   }
 
   private choose(req: ReadRequest, topics: Topic[], index: Catalog, pick: (topic: Topic) => Selection) {
@@ -228,26 +200,40 @@ export class TopicReader {
     return hits.length === 1 ? hits[0] : undefined;
   }
 
-  // Undefined when the profile doesn't exist (any more) or the rules changed since this reader started.
-  private rules() {
-    const config = approvedConfig(this.root);
-    if (this.version(config) !== this.policyVersion) return;
-    const profile = grant(config, this.profileId);
-    if (!config.reading || !profile) return;
-    const topics = config.reading.topics.filter(t => profile.topics.includes(t.id)).map(t => ({
-      ...t, exclude: [...config.exclude, ...(profile.deny ?? []), ...(t.exclude ?? [])],
-    }));
-    return { config, profile, topics };
-  }
-
-  // What this profile can see of one topic now, for checking a proposal against the same rules as a read.
-  view(topicId: string) {
-    const rules = this.closed ? undefined : this.rules();
-    const topic = rules?.topics.find(t => t.id === topicId);
-    if (!rules || !topic) return;
-    const index = this.snapshot(rules.config, rules.profile);
-    const heads = loadHeads(this.root, this.vaultId);
-    return { ...rules, topic, index, heads, vaultId: this.vaultId, selection: select(index, topic, { heads, now: Date.now(), hash: digest }) };
+  // Not in the index: these come and go without any note changing, and never compete with evidence.
+  private unconfirmed(req: ReadRequest, rules: { config: VaultConfig; profile: Profile; topic: Topic }, index: Catalog,
+    selection: Selection, governance: Governance): Unconfirmed[] {
+    if (req.tool === "fetch" || req.kind === "note") return [];
+    let reports: Progress[];
+    try {
+      reports = progress(this.root, new Date(governance.now));
+    } catch {
+      return []; // a damaged folder leaves only these out
+    }
+    let ranked = reports.filter(({ proposal: p }) => p.topic === rules.topic.id && p.profile === rules.profile.id)
+      .map(report => ({ ...report, summary: safeText(report.proposal.summary), text: safeText(report.proposal.body), score: 0 }));
+    if (req.tool === "search") {
+      const terms = (text: string) => tokenize(text, rules.config.tokenizer);
+      const wanted = [...new Set(terms(req.query ?? "").slice(0, 128))];
+      for (const report of ranked) {
+        const has = new Set(terms(report.summary + "\n" + report.text));
+        report.score = wanted.filter(term => has.has(term)).length;
+      }
+      ranked = ranked.filter(report => report.score).sort((a, b) => b.score - a.score); // equal scores stay newest first
+    }
+    const found: Unconfirmed[] = [];
+    let room: number = UNCONFIRMED.text;
+    for (const { proposal: p, expiresAt, summary, text } of ranked) {
+      if (found.length >= Math.min(UNCONFIRMED.entries, req.limit ?? UNCONFIRMED.entries)) break;
+      const cited = backing(p, index, selection, governance, rules, memoryFolder(new Date(governance.now)));
+      if (!cited) continue;
+      found.push({
+        operation: p.operation, summary, text: text.slice(0, room), proposedBy: p.proposedBy, recordedAt: p.createdAt, expiresAt,
+        sources: [...new Set(cited)].map(citation), ...(text.length > room ? { truncated: true } : {}),
+      });
+      room -= Math.min(room, text.length);
+    }
+    return found;
   }
 
   read(req: ReadRequest): ReadResult {
@@ -283,6 +269,8 @@ export class TopicReader {
         this.indexKey = key;
       }
       const result = this.index.query(req);
+      const unconfirmed = result.status === "denied" ? [] : this.unconfirmed(req, { config, profile, topic }, index, selection, governance);
+      if (unconfirmed.length) result.unconfirmed = unconfirmed;
       const needsReview = selection.doubts.filter(d => d.reason !== "source").length;
       if (needsReview) result.needsReview = needsReview;
       if (profile.delivery === "references") {
@@ -291,6 +279,7 @@ export class TopicReader {
           item.links = [];
           item.redacted = true;
         }
+        for (const report of unconfirmed) report.summary = report.text = "";
       }
       // Check returned sources, selection evidence and hub membership again after ranking.
       const verify = new Set<string>(topic.hubs ?? []);
@@ -300,6 +289,7 @@ export class TopicReader {
         for (const ref of item.sources) verify.add(ref.path);
         for (const link of item.links) verify.add(link);
       }
+      for (const report of unconfirmed) for (const ref of report.sources) verify.add(ref.path);
       for (const path of verify) {
         const source = index.paths.get(path.normalize("NFC"));
         if (source && source.revision !== digest(readSource(this.root, source.path))) {
@@ -311,6 +301,11 @@ export class TopicReader {
         if (item.decisionId === undefined) continue;
         const head = loadHead(this.root, this.vaultId, item.decisionId);
         if (head?.state !== "active" || head.record.revision !== item.decisionRevision)
+          return { ...emptyResult("stale"), ...meta, topic: topic.id };
+      }
+      // Rejected, approved or replaced since it was listed.
+      for (const { operation } of unconfirmed) {
+        if (!readProposal(this.root, operation) || loadHead(this.root, this.vaultId, firstIdOf(operation)))
           return { ...emptyResult("stale"), ...meta, topic: topic.id };
       }
       // A policy change while scanning must invalidate the in-flight delivery too.

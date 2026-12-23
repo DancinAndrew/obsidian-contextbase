@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { confirmAccess, saveConfig } from "../src/config.ts";
-import { approve } from "../src/proposals.ts";
+import { approve } from "../src/approvals.ts";
 
 const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 
@@ -59,7 +59,7 @@ test("one client proposes, only the user can approve, and then another client re
   const reader = await connect("claude-code");
   const { tools } = await writer.listTools(undefined, { timeout: 5000 });
   assert.deepEqual(tools.map(tool => tool.name).sort(), ["fetch", "propose", "recent", "search"]);
-  assert.match(writer.getInstructions() ?? "", /only the user can approve/);
+  assert.match(writer.getInstructions() ?? "", /only the user can approve[\s\S]*Progress[^.]*unconfirmed/);
 
   const found = JSON.parse((await call(writer, "search", { topic: "trip", query: "Uji" })).text).items[0];
   const request = {
@@ -92,6 +92,34 @@ test("one client proposes, only the user can approve, and then another client re
   assert.match(run("decisions").out, /active r1 .*\[trip\][\s\S]*current for: default/);
   assert.equal(run("withdraw", a.items[0].decisionId).code, 1);
   assert.equal((await recent(reader)).items.length, 1);
+});
+
+test("one client records progress, and another finds it at once as unconfirmed, never among the evidence", async t => {
+  const { vault, connect } = fixture(t);
+  const [writer, reader] = await Promise.all([connect("codex-mcp-client"), connect("claude-code")]);
+  const found = JSON.parse((await call(writer, "search", { topic: "trip", query: "Uji" })).text).items[0];
+  const request = {
+    topic: "trip", type: "progress", summary: "Train booked", body: "The 08:12 train is booked. Next: the hotel.",
+    sources: [{ path: found.path, revision: found.revision, startLine: 2, endLine: 2 }],
+  };
+  const sent = await call(writer, "propose", request);
+  const { operation, expiresAt, ...rest } = JSON.parse(sent.text);
+  assert.deepEqual([sent.isError, rest], [false, { status: "recorded", inEffect: false }]);
+
+  const recent = JSON.parse((await call(reader, "recent", { topic: "trip", kind: "memory" })).text);
+  assert.deepEqual([recent.status, recent.items, recent.needsReview], ["missing", [], undefined]);
+  assert.deepEqual(recent.unconfirmed.map((u: Record<string, unknown>) => [u.operation, u.text, u.proposedBy, u.expiresAt]),
+    [[operation, request.body, "codex", expiresAt]]);
+  const search = JSON.parse((await call(reader, "search", { topic: "trip", query: "hotel" })).text);
+  assert.deepEqual([search.items, search.unconfirmed.length], [[], 1]);
+
+  // Replacing something is refused as an error, so the agent doesn't take it for done.
+  const replacing = await call(writer, "propose", { ...request, replaces: { decisionId: "a".repeat(32), revision: 1 } });
+  assert.ok(replacing.isError);
+  assert.equal(JSON.parse(replacing.text).inEffect, false);
+  assert.equal(approve(vault, operation, { channel: "terminal" }).status, "approved");
+  const after = JSON.parse((await call(reader, "recent", { topic: "trip", kind: "memory" })).text);
+  assert.deepEqual([after.items[0].type, after.unconfirmed], ["progress", undefined]);
 });
 
 test("a process can be started without the right to propose", async t => {

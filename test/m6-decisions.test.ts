@@ -1,74 +1,17 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import {
-  appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync,
+  appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { test, type TestContext } from "node:test";
-import { confirmAccess, loadConfig, saveConfig, type VaultConfig } from "../src/config.ts";
+import { test } from "node:test";
+import { confirmAccess, loadConfig, saveConfig } from "../src/config.ts";
 import { runHook } from "../src/hooks.ts";
-import { approve, propose, proposals, reject, standings, withdraw, type ProposeInput } from "../src/proposals.ts";
-import { TopicReader } from "../src/reader.ts";
+import { reject, standings, withdraw } from "../src/approvals.ts";
+import { previewProposal } from "../src/preview.ts";
+import { progress, propose, proposals, type ProposeInput } from "../src/proposals.ts";
 import { digest, sourceRef } from "../src/source.ts";
-
-const PLAN = "# Plan\nThe exam is in March.\nPractice speaking on Mondays.\n";
-
-function setup(t: TestContext, config: Partial<VaultConfig> = {}) {
-  const vault = mkdtempSync(join(tmpdir(), "cb-decide-"));
-  t.after(() => rmSync(vault, { recursive: true, force: true }));
-  const at = (path: string) => join(vault, path);
-  const write = (path: string, text: string) => {
-    mkdirSync(dirname(at(path)), { recursive: true });
-    writeFileSync(at(path), text);
-  };
-  write("Study/Plan.md", PLAN);
-  write("Study/Log.md", "Week one went fine.\n");
-  write("Diary/Today.md", "The exam makes me nervous. diarymarker\n");
-  saveConfig(vault, {
-    tokenizer: "bigram", exclude: [], saveDeny: [], tools: ["search", "fetch", "recent", "propose"],
-    reading: {
-      topics: [{ id: "study", folders: ["Study"] }, { id: "exam", files: ["Study/Plan.md"] }, { id: "diary", folders: ["Diary"] }],
-      profiles: [
-        { id: "default", allow: ["Study", "Agent Memory"], topics: ["study", "exam"] },
-        { id: "owner", allow: ["."], topics: ["study", "exam", "diary"] },
-      ],
-    },
-    ...config,
-  });
-  confirmAccess(vault);
-  function using<T>(work: (reader: TopicReader) => T, profile = "default"): T {
-    const reader = new TopicReader(vault, profile);
-    try {
-      return work(reader);
-    } finally {
-      reader.close();
-    }
-  }
-  const cite = (path = "Study/Plan.md", startLine = 3, endLine = startLine) =>
-    ({ path, revision: digest(readFileSync(at(path), "utf8")), startLine, endLine });
-  const input = (more: Partial<ProposeInput> = {}): ProposeInput => ({
-    topic: "study", type: "decision", summary: "Speaking before writing",
-    body: "Speaking first, because the examiner slot was moved forward. Next: book a partner.", sources: [cite()], ...more,
-  });
-  const send = (more: Partial<ProposeInput> = {}, profile = "default") =>
-    using(reader => propose(vault, reader, input(more), "fixture"), profile);
-  const accept = (operation: string | undefined) => approve(vault, operation!, { channel: "terminal" });
-  const read = (topic = "study", profile = "default") =>
-    using(reader => reader.read({ tool: "recent", topic, kind: "memory", limit: 50 }), profile);
-  const current = (topic?: string, profile?: string) => read(topic, profile).items.map(i => [i.decisionId, i.decisionRevision]);
-  // A first decision and one that replaced it.
-  function two() {
-    const first = accept(send().operation);
-    const second = accept(send({ summary: "Writing before speaking", body: "Swapped: the partner is away until February.",
-      replaces: { decisionId: first.decisionId!, revision: 1 } }).operation);
-    assert.deepEqual([first.status, second.status, second.revision], ["approved", "approved", 2]);
-    assert.deepEqual(current(), [[first.decisionId, 2]]);
-    const folder = at(".contextbase/decisions/" + first.decisionId);
-    return { id: first.decisionId!, first: at(first.path!), second: at(second.path!), folder };
-  }
-  return { vault, at, write, using, cite, input, send, accept, read, current, two };
-}
+import { atOnce, PLAN, setup } from "./decision-vault.ts";
+import { inTerminal, noTerminal } from "./terminal.ts";
 
 test("a proposal has no effect until the user approves it, whatever the agent or a file claims", t => {
   const { vault, at, write, using, cite, send, accept, read, current } = setup(t);
@@ -147,20 +90,7 @@ test("of several approvals against the same revision, in separate processes, one
   const rivals = Array.from({ length: 8 }, (_, i) => send({ summary: `Rival ${i}`, body: `Rival plan number ${i} with its own reason.`,
     replaces: { decisionId: decisionId!, revision: 1 } }).operation!);
   assert.equal(proposals(vault).length, 8);
-  const start = Date.now() + 1500;
-  const script = `
-    const { approve } = await import(${JSON.stringify(new URL("../src/proposals.ts", import.meta.url).href)});
-    const [vault, operation, start] = process.argv.slice(1);
-    while (Date.now() < Number(start));
-    process.stdout.write(approve(vault, operation, { channel: "terminal" }).status);`;
-  const results = await Promise.all(rivals.map(operation => new Promise<string>((resolve, fail) => {
-    const child = spawn(process.execPath, ["--input-type=module", "-e", script, vault, operation, String(start)], { stdio: ["ignore", "pipe", "pipe"] });
-    let out = "";
-    let err = "";
-    child.stdout.on("data", chunk => out += chunk);
-    child.stderr.on("data", chunk => err += chunk);
-    child.on("close", code => code === 0 ? resolve(out) : fail(new Error(err)));
-  })));
+  const results = await atOnce(vault, rivals);
   assert.deepEqual(results.filter(status => status === "approved").length, 1, results.join());
   assert.ok(results.every(status => ["approved", "conflict"].includes(status)), results.join());
   assert.deepEqual(current(), [[decisionId, 2]]);
@@ -370,4 +300,100 @@ test("existing rules do not gain a way to write, and a profile that can't read d
   confirmAccess(vault);
   assert.match(send().reason!, /never be found/);
   assert.ok(!existsSync(join(vault, ".contextbase/proposals")));
+});
+
+test("the preview shows what each part says now, and never what the sender can't reach", t => {
+  const { vault, at, write, send, accept, cite } = setup(t);
+  const first = accept(send().operation);
+  const body = "Speaking first, because the examiner slot was moved forward. Next: find a partner.";
+  const { operation } = send({ body, distinct: true, sources: [cite(), cite("Study/Log.md", 1)] });
+  const look = () => previewProposal(vault, operation!)!;
+  write("Study/Plan.md", "One more line.\n" + PLAN);
+  assert.deepEqual(look().sources, [
+    { path: "Study/Plan.md", startLine: 4, text: "Practice speaking on Mondays." },
+    { path: "Study/Log.md", startLine: 1, text: "Week one went fine." },
+  ]);
+  assert.equal(look().proposal.distinct, true);
+  assert.deepEqual(look().similar.map(s => [s.decisionId, s.revision, s.summary, s.text]),
+    [[first.decisionId, 1, "Speaking before writing", "Speaking first, because the examiner slot was moved forward. Next: book a partner."]]);
+  assert.equal(look().replaces, undefined);
+
+  // The passage changed, and the other note no longer belongs to the topic.
+  write("Study/Plan.md", PLAN.replace("Mondays", "Fridays"));
+  const config = loadConfig(vault);
+  const { topics, ...reading } = config.reading!;
+  saveConfig(vault, { ...config, reading: { ...reading, topics: topics.map(topic => ({ ...topic, exclude: ["Study/Log.md"] })) } });
+  confirmAccess(vault);
+  assert.deepEqual(look().sources, [{ path: "Study/Plan.md" }, { path: "Study/Log.md" }]);
+  assert.deepEqual(look().similar, []); // held back, so no longer in effect
+  // The topic is gone: still a preview, with nothing from the vault in it.
+  saveConfig(vault, { ...config, reading: { topics: topics.slice(1), profiles: [{ id: "owner", allow: ["."], topics: ["exam"] }] } });
+  confirmAccess(vault);
+  assert.deepEqual([look().proposal.body, look().sources, look().similar], [body, [{ path: "Study/Plan.md" }, { path: "Study/Log.md" }], []]);
+  assert.equal(previewProposal(vault, "0".repeat(64)), undefined);
+  assert.ok(existsSync(at(first.path!)));
+});
+
+test("the preview of a replacement shows the decision it would replace, or that it changed", t => {
+  const { vault, at, send, accept } = setup(t);
+  const { decisionId, path } = accept(send().operation);
+  const replace = (body: string) => send({ body, replaces: { decisionId: decisionId!, revision: 1 } }).operation!;
+  const [a, b] = [replace("Writing first, the partner is away."), replace("Reading first, the library is open.")];
+  const now = { state: "current", revision: 1, path, text: "Speaking first, because the examiner slot was moved forward. Next: book a partner." };
+  assert.deepEqual(previewProposal(vault, a)!.replaces, now);
+  // Edited by hand: what counts is still the wording that was approved.
+  appendFileSync(at(path!), "edited\n");
+  assert.deepEqual(previewProposal(vault, a)!.replaces, now);
+  assert.equal(accept(a).status, "approved");
+  assert.deepEqual(previewProposal(vault, b)!.replaces, { state: "changed", revision: 1 });
+});
+
+test("progress takes effect only when the user confirms it, and then without its 14 days", t => {
+  const { vault, at, send, accept, current } = setup(t);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-23T08:00:00Z") });
+  const report = (body: string, more: Partial<ProposeInput> = {}) => send({ type: "progress", summary: "Mock exam", body, ...more }).operation!;
+  const [kept, limited, dropped] = [report("Finished two mock exams."), report("Halfway through the word list.", { expires: "2026-12-30T08:00:00Z" }), report("Lost the timer.")];
+  assert.deepEqual([current(), progress(vault).length], [[], 3]);
+  assert.equal(previewProposal(vault, kept)?.proposal.type, "progress");
+  const a = accept(kept);
+  const b = accept(limited);
+  assert.deepEqual([a.status, b.status, reject(vault, dropped).status], ["approved", "approved", "rejected"]);
+  assert.deepEqual(progress(vault), []);
+  assert.doesNotMatch(readFileSync(at(a.path!), "utf8"), /^expires/m);
+  assert.deepEqual(new Set(current().map(([id]) => id)), new Set([a.decisionId, b.decisionId]));
+  t.mock.timers.setTime(Date.parse("2027-06-01T08:00:00Z"));
+  assert.deepEqual(current(), [[a.decisionId, 1]]);
+});
+
+test("the list for the user names each decision by its own words, also after a move", t => {
+  const { vault, at, write, send, accept } = setup(t);
+  const { decisionId, path } = accept(send().operation);
+  const entry = () => standings(vault).find(s => s.decisionId === decisionId)!;
+  assert.deepEqual([entry().type, entry().summary, entry().path], ["decision", "Speaking before writing", path]);
+  assert.ok(Math.abs(Date.parse(entry().approvedAt!) - Date.now()) < 60_000);
+  renameSync(at(path!), at("Study/Moved.md"));
+  assert.equal(entry().summary, "Speaking before writing");
+  // Another note at the recorded path doesn't lend the decision its summary.
+  rmSync(at("Study/Moved.md"));
+  write(path!, "---\nsummary: something private\n---\nmine\n");
+  assert.equal(entry().summary, undefined);
+});
+
+test("approving in a terminal shows the evidence and similar decisions, and needs the right code", { skip: noTerminal }, t => {
+  const { vault, send, accept, cite, current } = setup(t);
+  const first = accept(send().operation);
+  const { operation } = send({ body: "Speaking first, because the examiner slot was moved forward. Next: find a partner.", distinct: true });
+  const report = send({ type: "progress", summary: "Mock exam", body: "Finished two mock exams.", sources: [cite("Study/Log.md", 1)] }).operation!;
+  const run = (command: string, id: string, answer: string) => inTerminal([command, id, "--vault", vault], { answer });
+
+  const wrong = run("approve", operation!, "yes");
+  assert.equal(wrong.code, 1);
+  assert.match(wrong.output, /find a partner[\s\S]*Study\/Plan.md line 3\n {2}\| Practice speaking on Mondays[\s\S]*say nearly the same[\s\S]*book a partner[\s\S]*claims that this one is different[\s\S]*Nothing was changed/);
+  assert.deepEqual(current(), [[first.decisionId, 1]]);
+  assert.match(run("approve", operation!, operation!.slice(0, 6)).output, /^approved: Agent Memory/m);
+  assert.equal(current().length, 2);
+
+  assert.match(inTerminal(["proposals", "--vault", vault], { answer: "" }).output, /No proposals are waiting[\s\S]*Unconfirmed progress[\s\S]*until 20[\s\S]*Mock exam/);
+  assert.equal(run("reject", report, report.slice(0, 6)).code, 0);
+  assert.deepEqual(progress(vault), []);
 });

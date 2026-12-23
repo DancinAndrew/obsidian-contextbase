@@ -1,9 +1,9 @@
 // Only granted files enter a snapshot. Only selected, current evidence enters the search index.
 // Pure rules, shared with a future plugin: the host reads files, hashes and tells the time.
-import { expired, passageHolds, type ActiveRecord, type Head } from "./decision.ts";
+import { expired, firstIdOf, passageHolds, type ActiveRecord, type Citation, type Head } from "./decision.ts";
 import { parseNote, linkTarget } from "./markdown.ts";
 import { noteSignals, type NoteSignals } from "./note-signals.ts";
-import { matchesPath, matchesTopic, type ReadingPolicy, type Topic } from "./reading-policy.ts";
+import { matchesPath, matchesTopic, type Profile, type ReadingPolicy, type Topic } from "./reading-policy.ts";
 import { isExcluded, MEMORY_FOLDER, sourceKey, type Hash } from "./rules.ts";
 
 export interface Note {
@@ -94,6 +94,10 @@ function safeLine(line: string): string {
     .replace(/!?\[[^\]]*\]\[[^\]]*\]/g, "[link]");
 }
 
+export function safeText(text: string): string {
+  return text.split("\n").map(safeLine).join("\n");
+}
+
 export interface Governance {
   heads: ReadonlyMap<string, Head>;
   now: number;
@@ -164,6 +168,45 @@ export function select(index: Catalog, topic: Topic, { heads, now, hash }: Gover
     if (here) doubts.push({ decisionId, reason: head ? "conflict" : "unrecorded" });
   }
   return { notes, doubts };
+}
+
+// What keeps something out of agent memory for a profile: a word the vault bars, or a memory folder
+// it can't read. `folder` is where a memory written now would go. Sending, approving and showing
+// all use this rule.
+export function keptOut({ config, profile, topic }: { config: { saveDeny: string[] }; profile: Profile; topic: Topic },
+  folder: string, texts: string[]): "word" | "folder" | undefined {
+  if (config.saveDeny.some(word => texts.some(text => text.includes(word)))) return "word";
+  if (isExcluded(folder, topic.exclude ?? []) || !matchesPath(folder, profile.allow)) return "folder";
+}
+
+// What an agent says it did, on its own word. The host keeps it, checks that the file is intact and
+// drops it when it runs out.
+export interface Report {
+  operation: string;
+  topic: string;
+  profile: string;
+  summary: string;
+  body: string;
+  sources: Citation[];
+}
+
+// The notes a report cites, if it may be shown to this profile in this topic now. A report that
+// fails any check is left out without a word, because the reason could reveal a hidden note.
+export function backing(report: Report, index: Catalog, { notes }: Selection, { heads, hash }: Governance,
+  rules: Parameters<typeof keptOut>[0], folder: string): Note[] | undefined {
+  // Nobody has compared the text with what other profiles may read, so only its own sees it.
+  if (report.topic !== rules.topic.id || report.profile !== rules.profile.id) return;
+  // The user has decided about it, even if its file is still there.
+  if (heads.has(firstIdOf(report.operation))) return;
+  const cited: Note[] = [];
+  for (const source of report.sources) {
+    const note = index.ids.get(source.sourceId);
+    // The file's own `revision` proves nothing here, so look for the passage even if it matches.
+    if (!note || note.memory || !notes.has(note) || !passageHolds(hash, note.lines, source)) return;
+    cited.push(note);
+  }
+  if (keptOut(rules, folder, [report.topic, report.summary, report.body, ...cited.map(n => n.path)])) return;
+  return cited;
 }
 
 export function present(index: Catalog, { notes }: Selection): VisibleNote[] {

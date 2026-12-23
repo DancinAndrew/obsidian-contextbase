@@ -3,19 +3,23 @@
 //   decisions/<id>/000001.json   one approval record per revision, never changed afterwards
 //   proposals/<operation>.json   a proposal that waits for the user, or the trace of a refusal
 //   staged/<digest>.md           an approved note that has not reached the vault yet
+//   kept/<digest>.txt            approved wording, for showing later what changed and for undoing it
+//   replaced/<name>.md           a user's edited version, moved here when the approved one was put back
 //
-// This is not the disposable index. Without these files no decision counts as approved.
+// This is not the disposable index. Without the records no decision counts as approved. Copies in
+// kept/ are only a convenience: nothing that decides what is in effect may look there.
 import { randomUUID } from "node:crypto";
 import {
   closeSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync,
   rmSync, writeSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { contextbaseDir, ensureContextbaseDir } from "./config.ts";
 import { headOf, recordName, type DecisionRecord, type Head } from "./decision.ts";
+import { localIso, safeFileName } from "./memory.ts";
 import { digest } from "./source.ts";
 
-type Shelf = "decisions" | "proposals" | "staged";
+type Shelf = "decisions" | "proposals" | "staged" | "kept" | "replaced";
 
 function shelf(vault: string, name: Shelf, child?: string): string {
   let dir = contextbaseDir(vault);
@@ -61,9 +65,9 @@ function writeTemporary(dir: string, text: string): string {
 
 // The file appears complete or not at all, and an existing file is never replaced. This is the
 // only lock: of several writers who claim the same name, the operating system lets one succeed.
-function create(file: string, text: string): boolean {
-  mkdirSync(dirname(file), { recursive: true });
-  const temporary = writeTemporary(dirname(file), text);
+function create(file: string, text: string, workshop = dirname(file)): boolean {
+  for (const dir of [workshop, dirname(file)]) mkdirSync(dir, { recursive: true });
+  const temporary = writeTemporary(workshop, text);
   try {
     linkSync(temporary, file);
   } catch (error) {
@@ -177,4 +181,57 @@ export function replaceNote(vault: string, file: string, text: string): void {
   mkdirSync(shelf(vault, "staged"), { recursive: true });
   renameSync(writeTemporary(shelf(vault, "staged"), text), file);
   flush(dirname(file));
+}
+
+// Like publishStaged, for a text that recover() must not place by itself. False when the path is taken.
+export function placeNote(vault: string, file: string, text: string): boolean {
+  return create(file, text, shelf(vault, "staged"));
+}
+
+// Moves a note out of the user's folders without losing it, and returns its new place in the vault.
+export function setAside(vault: string, file: string, now: Date): string {
+  const dir = shelf(vault, "replaced");
+  mkdirSync(dir, { recursive: true });
+  const stem = `${safeFileName(basename(file).replace(/\.md$/i, ""))} replaced ${localIso(now).slice(0, 16).replace("T", " ").replace(":", "")}`;
+  for (let n = 1; ; n++) {
+    const name = `${stem}${n > 1 ? ` ${n}` : ""}.md`;
+    try {
+      closeSync(openSync(join(dir, name), "wx")); // claims the name, because a rename would overwrite
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") continue;
+      throw error;
+    }
+    try {
+      renameSync(file, join(dir, name));
+    } catch (error) {
+      rmSync(join(dir, name), { force: true });
+      throw error;
+    }
+    flush(dir);
+    flush(dirname(file));
+    return `.contextbase/replaced/${name}`;
+  }
+}
+
+export function keep(vault: string, text: string): string {
+  const id = digest(text);
+  if (kept(vault, id) !== undefined) return id;
+  ensureContextbaseDir(vault);
+  const file = join(shelf(vault, "kept"), id + ".txt");
+  if (!create(file, text)) replace(file, text); // a damaged copy was in the way
+  return id;
+}
+
+// Undefined unless the copy still says exactly what was approved.
+export function kept(vault: string, id: string): string | undefined {
+  try {
+    const text = readIfPresent(join(shelf(vault, "kept"), id + ".txt"));
+    return text !== undefined && digest(text) === id ? text : undefined;
+  } catch {
+    return;
+  }
+}
+
+export function forget(vault: string, id: string): void {
+  rmSync(join(shelf(vault, "kept"), id + ".txt"), { force: true });
 }

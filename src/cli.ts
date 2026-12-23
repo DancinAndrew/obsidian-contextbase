@@ -4,18 +4,22 @@
 // commands that need it.
 import { parseArgs } from "node:util";
 import { UsageError, vaultOf, type Options } from "./args.ts";
-import { scanVault } from "./vault.ts";
-import { configuredTools, allowedTools, confirmAccess, loadConfig, normalizeFolder, saveConfig } from "./config.ts";
+import { applyAccess, previewAccess } from "./access.ts";
+import { allowedTools, loadConfig, normalizeFolder, requirePersistentTools, saveConfig } from "./config.ts";
 import { buildDigest } from "./digest.ts";
 import { formatHit } from "./format.ts";
 import { Store } from "./store.ts";
 import { VERSION } from "./version.ts";
-import { readOnce, scanGrant } from "./reader.ts";
+import { LIMITS } from "./proposals.ts";
+import { readOnce } from "./reader.ts";
+import { digest } from "./source.ts";
+import { confirmed, printable } from "./terminal.ts";
 
 const USAGE = `contextbase ${VERSION}: shared memory for AI agents, kept as notes in an Obsidian vault
 
 Usage:
-  contextbase access --vault <path> [--yes]        review and confirm visibility
+  contextbase access --vault <path>                review who may read what, confirm it in a terminal
+  contextbase access --vault <path> --yes          confirm without a question, unless it widens access
   contextbase serve --vault <path>                 run the MCP server on stdio
   contextbase index --vault <path>                 bring the index up to date
   contextbase search <words> --vault <path>        search notes and memories
@@ -24,6 +28,8 @@ Usage:
   contextbase proposals|decisions --vault <path>   what waits for you, what is in effect
   contextbase approve|reject <id> --vault <path>   decide on a proposal, in a terminal
   contextbase withdraw <id> --vault <path>         end a decision, in a terminal
+  contextbase reconfirm <id> --vault <path>        approve a decision again after a change, in a terminal
+  contextbase restore-note <id> --vault <path>     put the approved note back, in a terminal
   contextbase exclude list|add|remove [folder] --vault <path>
   contextbase hook session-start|prompt|stop --vault <path> --client claude|codex
   contextbase migrate|restore --vault <path> [--yes]  vault-local Codex save probe
@@ -79,30 +85,8 @@ async function main(argv: string[]): Promise<number> {
     }
   }
   switch (command) {
-    case "access": {
-      const vault = vaultOf(values);
-      const config = loadConfig(vault);
-      console.log("Vault:", vault, "Vault tools:", configuredTools(config).join(", "), "This process:", allowedTools(config).join(", "));
-      if (config.reading) {
-        console.log("Host profiles and topics:", JSON.stringify(config.reading));
-        if (configuredTools(config).includes("propose"))
-          console.log("Agents may send proposals. None takes effect until you approve it in a terminal.");
-        console.log("All profiles, present and future Markdown. Global exclusions:", JSON.stringify(config.exclude));
-        for (const profile of config.reading.profiles) {
-          const files = scanGrant(vault, config, profile);
-          console.log(JSON.stringify(profile.id), files.length, "files readable locally to evaluate topics. No bodies indexed.");
-          for (const file of files) console.log(JSON.stringify(file.path));
-        }
-      } else {
-        console.log("All present and future Markdown except dot paths, node_modules, symlinks and:", JSON.stringify(config.exclude));
-        const files = scanVault(vault, config.exclude);
-        for (const file of files) console.log(JSON.stringify(file.path));
-        console.log(files.length, "visible files. This preview does not index bodies.");
-      }
-      if (values.yes) confirmAccess(vault, config);
-      else console.log("Repeat access with --yes to confirm these rules.");
-      return 0;
-    }
+    case "access":
+      return access(values);
     case "serve": {
       if (values.topic !== undefined) process.env.CONTEXTBASE_TOPIC = values.topic;
       const { runServer } = await import("./server.ts");
@@ -158,6 +142,51 @@ function withStore(values: Options, command: string, work: (store: Store) => num
   }
 }
 
+async function access(values: Options): Promise<number> {
+  const vault = vaultOf(values);
+  const config = loadConfig(vault);
+  const preview = previewAccess(vault, config);
+  const say = (...parts: Array<string | number>) => console.log(printable(parts.join(" ")));
+  const list = (files: string[]) => { for (const file of files) say(JSON.stringify(file)); };
+  say("Vault:", vault, "Vault tools:", preview.tools.join(", "), "This process:", allowedTools(config).join(", "));
+  if (config.saveDeny.length) say("Agents may not record what mentions:", JSON.stringify(config.saveDeny));
+  if (config.reading) {
+    say("Host profiles and topics:", JSON.stringify(config.reading));
+    if (preview.tools.includes("propose")) {
+      say("Agents may send decisions and facts. None takes effect until you approve it.");
+      say("Agents may record progress without your approval. It is marked as unconfirmed and expires after", LIMITS.progressDays, "days.");
+    }
+    say("All profiles, present and future Markdown. Global exclusions:", JSON.stringify(config.exclude));
+    for (const { id, files } of preview.profiles) {
+      say(JSON.stringify(id), files.length, "files readable locally to evaluate topics. No bodies indexed.");
+      list(files);
+    }
+  } else {
+    say("All present and future Markdown except dot paths, node_modules, symlinks and:", JSON.stringify(config.exclude));
+    list(preview.files);
+    say(preview.files.length, "visible files. This preview does not index bodies.");
+  }
+
+  // What the user is asked to judge comes last, next to the question.
+  say({
+    first: "\nFirst confirmation: it is not known which rules were confirmed before, if any.",
+    wider: "\nThese rules may give agents more than the rules confirmed last:",
+    tighter: "\nThese rules only take access away, compared with the rules confirmed last.",
+    same: "\nThese rules give the same access as the rules confirmed last.",
+  }[preview.change]);
+  for (const reason of preview.reasons) say("  -", reason);
+  if (preview.change === "first" || preview.change === "wider") {
+    requirePersistentTools(config); // or the answer would be refused after the question
+    if (!(await confirmed(digest(JSON.stringify(config)).slice(0, 6)))) return 1;
+  } else if (!values.yes) {
+    console.log("Repeat access with --yes to confirm these rules.");
+    return 0;
+  }
+  applyAccess(vault, config, preview.onDisk);
+  console.log("Confirmed. Restart the clients that are running.");
+  return 0;
+}
+
 function exclude(values: Options, rest: string[]): number {
   const vault = vaultOf(values);
   const config = loadConfig(vault);
@@ -175,7 +204,7 @@ function exclude(values: Options, rest: string[]): number {
   const next = config.exclude.filter((item) => item !== target);
   if (action === "add") next.push(target);
   saveConfig(vault, { ...config, exclude: next.sort() });
-  console.log(`${action === "add" ? "Excluded" : "No longer excluded"}: ${target}. Review access, confirm with --yes, then restart clients.`);
+  console.log(`${action === "add" ? "Excluded" : "No longer excluded"}: ${target}. Review and confirm it with contextbase access, then restart clients.`);
   return 0;
 }
 

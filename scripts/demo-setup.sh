@@ -43,4 +43,4 @@ printf "%s\n" "# 餐廳清單" "" "- 第三天晚餐：待定。" "- 嵐山：�
 
 echo "Demo vault ready: $target"
 echo "Its itinerary is the plan before the demo's first decision: day 2 Arashiyama, day 4 Uji."
-echo "Next: contextbase access --vault \"$target\"   (review visibility before confirmation)"
+echo "Next: contextbase access --vault \"$target\"   (review what agents may read, then confirm it there)"

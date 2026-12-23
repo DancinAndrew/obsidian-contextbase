@@ -1,5 +1,13 @@
 # Contextbase 開發交接
 
+## M6 第二片｜2026-12-23
+
+- 999d524 之上的工作樹。分工表 R1–R3 都採 B，細節假設見 [G8–G18](assumptions.md)，[規則、限制與驗收](m6.md)。
+- 新增 `src/{access,approvals,preview,reconfirm,scope,terminal}.ts`、`plugin/`、`test/{m6-access,m6-progress,m6-reconfirm,plugin}.test.ts` 與輔助檔。`proposals.ts` 只留代理能送的部分，核准移到 `approvals.ts`。新增開發相依 `esbuild` 與 `obsidian`。
+- 接手先跑 `npm run typecheck` 與 `npm test`（219 項）。外掛用 `npm run plugin:build` 打包，只放進合成庫。面板的更新時機要在真的 Obsidian 裡驗，模擬介面測不出漏掉的事件。
+- 核准、重新確認、還原、撤回與放寬範圍只能由使用者介面呼叫，不得加進 MCP。
+- 正式庫、客戶端設定、原生記憶、SKHub 與 Muse 均未變更，沒有推送或發布。
+
 ## M6 第一片｜2026-12-23
 
 - main 4bbf4d4 工作樹，macOS arm64，Node 26.13.1，保留前輪未提交修改。先重跑並確認 M5 的 101 項測試、48 題評估、M4 證據比對、設計驗例與離線套件測試，再動工。
@@ -46,7 +54,7 @@ src/{migration,install,commands,cli}.ts、test/{migration,install}.test.ts。執
 
 單庫假探針的完整可重跑案例在 test/migration.test.ts。只支援 vault 範圍、單一標準區段、依序為 node、單一 /src/server.ts 路徑及相同庫的行內 env（見該檔 original）。其他格式、不同庫、額外設定或 probe log 都停止，不嘗試推斷真實 Personal 格式。舊 hook 也不會自動轉換，必須先停用舊客戶端，確認沒有殘留注入或記錄程序。
 
-1. 先保留舊程式與設定。只在合成庫把 .contextbase/config.json 的 tools 設為 ["save"]，保留原排除與禁詞。執行 `contextbase access --vault "$V"`，檢查現有及未來筆記範圍，確認後同指令加 --yes。
+1. 先保留舊程式與設定。只在合成庫把 .contextbase/config.json 的 tools 設為 ["save"]，保留原排除與禁詞。執行 `contextbase access --vault "$V"`，檢查現有及未來筆記範圍，確認後在互動終端輸入確認碼。
 2. `contextbase migrate --vault "$V"` 預覽舊、新指令及保留權限，取消選 n。另行同意才加 --yes。它只替換 Codex 指定段落，不加 hooks。原檔和預期新檔留在 .contextbase/probe-backup.json，僅限本機，可能包含其他設定，不可提交。重跑不重複新增。
 3. 重啟後用工具清單確認只有 save，直接呼叫 search、fetch、recent 都應被拒。save 仍為檢查連結與重複記憶而在本機建索引。環境變數只限該程序，獨立 hook 必須共用庫設定。兩份清單取交集，未知值、空值或無交集即停止。未指定時，明確確認範圍後才預設開四工具。recent 控制開工摘要，search 控制首句召回，save 控制收工提醒。saveDeny 只擋寫入，不會排除已有筆記。
 4. 撤回用 `contextbase restore --vault "$V"`，核對後加 --yes，重啟舊版。測試驗證原檔逐字相同。若備份後發生競爭修改，拒絕覆寫，保留現況與備份，人工比對後再重跑。一般 init 採逐項套用，失敗時看最後成功步驟，修復後重跑或以同一安裝路徑 uninstall。不要用整份舊備份覆蓋後續編輯。若尚有遷移備份，切勿整個刪掉 .contextbase。
@@ -78,7 +86,7 @@ Terra 提供 scripts/package-smoke.sh 初版與示範資料檢查，主代理完
 
 **暫停正式導入。** 以下只在假庫演練，新的低敏感專案仍須另行同意。先完成新版[計畫](plan.md)的 M5–M8 隔離驗收。
 
-1. 單一低敏感庫先備份設定、確認沒有同名舊版。先用 `contextbase exclude add <相對資料夾> --vault "$V"` 設排除，另在設定中加入合成禁詞。用 access 預覽並確認，再依次執行 init 預覽、同意、doctor 與全新對話。使用 vault 範圍，不採用 user。一次只接一庫。
+1. 單一低敏感庫先備份設定、確認沒有同名舊版。先用 `contextbase exclude add <相對資料夾> --vault "$V"` 設排除，另在設定中加入合成禁詞。用 access 預覽並確認，首次確認需要互動終端，再依次執行 init 預覽、同意、doctor 與全新對話。使用 vault 範圍，不採用 user。一次只接一庫。
 2. 通過條件為兩代理都能自動找回最新決策、理由與來源，取代後舊決策標為 REPLACED 且不當現況，無關首問不注入無關搜尋結果，重開後仍正確。開工近況另查，依設計可能帶入其他主題。檢查寫入禁詞、直接取檔、排除路徑、近期摘要及另一庫，並實際演練撤回。任何真實私人資訊誤帶立即停止，關閉服務和對話，不轉貼內容，先查清來源與既有副本再決定是否重測。
 3. 退出客戶端，以原套件路徑執行 `contextbase uninstall --vault "$V"` 預覽後確認，探針改用前節 restore。檢查其他註冊、客戶端信任和 .gitignore 差異，必要時逐項復原。保留 Markdown 和遷移備份，移走 access 使新版停用。重建索引只在所有程序停止後處理 index.sqlite 及其 -wal、-shm，勿刪除整個設定目錄。需要回復應用程式時重裝原封裝檔、核對指令路徑並重跑 doctor。
 4. 尚不處理混合搜尋、遠端服務、外掛、原生記憶匯入或 Muse 收件。未讀取三個正式庫的掛載設定，無法據此判定既有探針能自動遷移。

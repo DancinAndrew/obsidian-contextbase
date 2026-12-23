@@ -18,11 +18,22 @@ env -i PATH="$D/bin:/usr/bin:/bin" HOME="$D/home" "$(command -v npm)" install --
 scripts/demo-setup.sh "$V"
 CB="$D/app/node_modules/.bin/contextbase"
 run() { env -i PATH="$D/bin:/usr/bin:/bin" HOME="$D/home" "$CB" "$@"; }
+# The package can't confirm access without a person at a terminal, not even with --yes.
+refuse_access() {
+  if run access --vault "$1" --yes </dev/null >"$D/refused" 2>&1; then exit 1; fi
+  grep 'A person has to confirm this' "$D/refused"
+}
+# So this script calls the function behind that question, in the installed package.
+confirm_access() {
+  env -i PATH="$D/bin:/usr/bin:/bin" HOME="$D/home" node --input-type=module \
+    -e 'const { confirmAccess } = await import(process.argv[1]); confirmAccess(process.argv[2]);' \
+    "$D/app/node_modules/obsidian-contextbase/dist/config.js" "$1"
+}
 run init --vault "$V" </dev/null
 test ! -e "$V/.contextbase"
-run access --vault "$V"
+refuse_access "$V"
 test ! -e "$V/.contextbase"
-run access --vault "$V" --yes
+confirm_access "$V"
 if [[ "${1:-}" == "--prepare-demo" ]]; then
   run doctor --vault "$V"
   trap - EXIT
@@ -56,7 +67,8 @@ printf '%s\n' '---' 'uid: track-01' 'tags: [song]' '---' 'clearmarker' > "$S/Int
 printf '%s\n' 'clearmarker #song hiddenmarker' > "$S/Drafts/skip.md"
 printf '%s\n' '[[Intro]] [[Drafts/skip]]' > "$S/Set list.md"
 printf '%s\n' 'mixmarker' > "$S/Sessions/Current/Take.md"
-run access --vault "$S" --yes >/dev/null
+refuse_access "$S"
+confirm_access "$S"
 run recent --vault "$S" | grep -q '"status":"select"'
 result=$(run search clearmarker --topic songs --vault "$S")
 [[ "$result" == *'"path":"Intro.md"'* && "$result" != *hiddenmarker* ]]
@@ -67,5 +79,15 @@ test ! -e "$S/.contextbase/index.sqlite"
 run decisions --vault "$S" | grep -q 'No decisions are recorded'
 # Approving needs a person: without a terminal, or with --yes, it must refuse.
 if run approve 0123456789ab --vault "$S" --yes 2>/dev/null; then exit 1; fi
+# One profile less applies directly. Bringing it back needs a person, and nothing is served meanwhile.
+cp "$S/.contextbase/config.json" "$D/rules.json"
+node -e 'const fs = require("node:fs"), file = process.argv[1], rules = JSON.parse(fs.readFileSync(file, "utf8"));
+  rules.reading.profiles.pop(); fs.writeFileSync(file, JSON.stringify(rules));' "$S/.contextbase/config.json"
+run access --vault "$S" --yes >/dev/null
+run search clearmarker --topic songs --vault "$S" | grep -q '"status":"ok"'
+cp "$D/rules.json" "$S/.contextbase/config.json"
+refuse_access "$S"
+grep 'Profile "review" is new' "$D/refused"
+if run search clearmarker --topic songs --vault "$S" >/dev/null; then exit 1; fi
 echo 'Scoped read-only package checks passed.'
 echo 'Package smoke test passed.'

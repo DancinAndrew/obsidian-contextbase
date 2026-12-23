@@ -30,7 +30,9 @@ export async function run(command: string, rest: string[], values: Options): Pro
     case "approve":
     case "reject":
     case "decisions":
-    case "withdraw": {
+    case "withdraw":
+    case "reconfirm":
+    case "restore-note": {
       const { review } = await import("./review.ts");
       return review(command, rest, values);
     }

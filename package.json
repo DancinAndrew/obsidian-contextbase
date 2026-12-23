@@ -21,8 +21,9 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p plugin/tsconfig.json",
     "build": "tsc -p tsconfig.build.json",
+    "plugin:build": "node plugin/build.mjs",
     "start": "node src/cli.ts serve",
     "test": "node --test \"test/**/*.test.ts\"",
     "eval": "node scripts/eval.ts",
@@ -35,6 +36,8 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
+    "esbuild": "^0.28.2",
+    "obsidian": "^1.14.4",
     "typescript": "^7.0.2"
   }
 }

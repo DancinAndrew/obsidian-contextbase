@@ -1,8 +1,8 @@
 // Per-vault settings, kept next to the index in <vault>/.contextbase/ (decision D2).
 // The folder carries its own .gitignore that ignores everything, so neither the index nor this
 // file ever reaches the user's Git history, and Obsidian Sync skips folders that start with a dot.
-import { createHash } from "node:crypto";
-import { lstatSync, realpathSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { lstatSync, realpathSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { TOKENIZER_NAMES, type TokenizerName } from "./text.ts";
 import { readingSchema, type ReadingPolicy } from "./reading-policy.ts";
@@ -75,9 +75,25 @@ export function localFile(vault: string, name: string): string {
   return file;
 }
 
+// Replaced in one step: a crash leaves the old file or the new one, never half of one.
+function writeLocal(vault: string, name: string, text: string): void {
+  const file = localFile(vault, name);
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(temporary, text, { flag: "wx", flush: true });
+    renameSync(temporary, file);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+}
+
 export function loadConfig(vault: string): VaultConfig {
   const file = localFile(vault, "config.json");
-  const raw = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+  return parseConfig(existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {});
+}
+
+// Checked, and always in the same order, because the receipt covers the rules as JSON.
+export function parseConfig(raw: any): VaultConfig {
   if (!raw || typeof raw !== "object" || Array.isArray(raw) ||
       Object.keys(raw).some((key) => !["exclude", "saveDeny", "tokenizer", "tools", "reading"].includes(key)))
     throw new Error("Invalid or unknown config field");
@@ -99,7 +115,7 @@ export function loadConfig(vault: string): VaultConfig {
 
 export function saveConfig(vault: string, config: VaultConfig): void {
   ensureContextbaseDir(vault);
-  writeFileSync(localFile(vault, "config.json"), JSON.stringify(config, null, 2) + "\n");
+  writeLocal(vault, "config.json", JSON.stringify(config, null, 2) + "\n");
 }
 
 // Consent covers the rules (including future notes), not a frozen list of files.
@@ -112,21 +128,42 @@ export function requirePersistentTools(config: VaultConfig): void {
     throw new Error("Persist restricted tools in vault config first. Hooks run in separate processes.");
 }
 
+// Asks nobody, so nothing that an agent can call may lead here. access.ts decides when a person
+// has to be asked first. Only tests and development scripts call this directly.
 export function confirmAccess(vault: string, config = loadConfig(vault)): void {
   requirePersistentTools(config);
   if (!existsSync(localFile(vault, "config.json"))) saveConfig(vault, config);
   if (receipt(vault, loadConfig(vault)) !== receipt(vault, config)) throw new Error("Config changed during preview");
-  writeFileSync(localFile(vault, "access"), receipt(vault, config));
+  // The rules follow their receipt, so that a later change can be compared with them.
+  writeLocal(vault, "access", receipt(vault, config) + "\n" + JSON.stringify(config) + "\n");
+}
+
+// The receipt alone, which is all that earlier versions wrote, still counts as confirmed.
+function confirmation(vault: string): { receipt?: string; rules?: string } {
+  const file = localFile(vault, "access");
+  if (!existsSync(file)) return {};
+  const [receipt, rules] = readFileSync(file, "utf8").split("\n");
+  return { receipt, rules };
+}
+
+// The rules confirmed last, or undefined when they are not known for certain.
+export function confirmedConfig(vault: string): VaultConfig | undefined {
+  const last = confirmation(vault);
+  if (!last.rules) return;
+  try {
+    const config = parseConfig(JSON.parse(last.rules));
+    return receipt(vault, config) === last.receipt ? config : undefined;
+  } catch {
+    return;
+  }
 }
 
 export function approvedConfig(vault: string): VaultConfig {
   const config = loadConfig(vault);
   if (!config.reading && (process.env.CONTEXTBASE_PROFILE !== undefined || process.env.CONTEXTBASE_TOPIC !== undefined))
     throw new Error("Scoped reading requires an approved reading policy");
-  const file = localFile(vault, "access");
-  if (!existsSync(localFile(vault, "config.json")) || !existsSync(file) ||
-      readFileSync(file, "utf8") !== receipt(vault, config))
-    throw new Error("Review contextbase access --vault <path>, then repeat with --yes and restart clients");
+  if (!existsSync(localFile(vault, "config.json")) || confirmation(vault).receipt !== receipt(vault, config))
+    throw new Error("Review contextbase access --vault <path> and confirm these rules in a terminal, then restart clients");
   allowedTools(config);
   return config;
 }

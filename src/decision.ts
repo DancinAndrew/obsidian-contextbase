@@ -54,6 +54,11 @@ export type Head =
   | { state: "withdrawn"; record: DecisionRecord; digest: string }
   | { state: "conflict" }; // damaged, incomplete or foreign history: never guess an older revision
 
+// A new decision is named after the request that started it.
+export function firstIdOf(operation: string): string {
+  return operation.slice(0, 32);
+}
+
 export function recordName(value: number): string {
   return String(value).padStart(6, "0") + ".json";
 }

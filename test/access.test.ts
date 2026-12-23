@@ -8,6 +8,7 @@ import { Store } from "../src/store.ts";
 import { readNote } from "../src/server.ts";
 import { runHook } from "../src/hooks.ts";
 import { buildDigest } from "../src/digest.ts";
+import { confirmAccess } from "../src/config.ts";
 
 function sample() {
   const vault = mkdtempSync(join(tmpdir(), "cb-access-"));
@@ -37,7 +38,7 @@ test("an unconfigured vault previews paths without reading bodies or creating an
 
 test("old index, live server, symlinks, restart and hooks respect exclusion changes", () => {
   const { vault, run } = sample();
-  run("access", "--yes");
+  confirmAccess(vault);
   const old = Store.open(vault);
   old.sync();
   assert.equal(old.search("ambermarker").length, 2);
@@ -48,7 +49,7 @@ test("old index, live server, symlinks, restart and hooks respect exclusion chan
   assert.throws(() => old.syncIfStale(), /access|restart/);
   assert.throws(() => readNote(old, "分析/example.md", undefined));
   assert.throws(() => Store.open(vault), /access/);
-  run("access", "--yes");
+  assert.equal(run("access", "--yes").status, 0);
   assert.throws(() => old.sync(), /restart/);
   old.close();
   symlinkSync(join(vault, "分析/example.md"), join(vault, "alias.md"));
@@ -69,7 +70,8 @@ test("legacy, invalid and misspelled settings cannot silently enable indexing", 
   for (const raw of ['{"exclude":[]}', '{', '{"exclude":"分析"}', '{"exlude":[]}', '{"tools":[]}', '{"tools":["oops"]}', '{"exclude":[".."]}']) {
     writeFileSync(file, raw);
     assert.throws(() => Store.open(vault));
-    if (raw !== '{"exclude":[]}') assert.notEqual(run("access", "--yes").status, 0);
+    assert.notEqual(run("access", "--yes").status, 0);
+    if (raw !== '{"exclude":[]}') assert.throws(() => confirmAccess(vault));
   }
   assert.ok(!existsSync(join(vault, ".contextbase/index.sqlite")));
 });
@@ -78,7 +80,7 @@ test("a persisted save-only policy also controls hooks and CLI without a server 
   const { vault, run, file } = sample();
   mkdirSync(join(vault, ".contextbase"));
   writeFileSync(file, JSON.stringify({ tools: ["save"] }));
-  assert.equal(run("access", "--yes").status, 0);
+  confirmAccess(vault);
   for (const args of [["search", "ambermarker"], ["recent"], ["--kind", "all", "search", "ambermarker"]]) {
     const result = run(...args);
     assert.notEqual(result.status, 0);
@@ -91,8 +93,8 @@ test("a persisted save-only policy also controls hooks and CLI without a server 
 test("an index link to another vault is refused before SQLite opens it", () => {
   const a = sample();
   const b = sample();
-  a.run("access", "--yes");
-  b.run("access", "--yes");
+  confirmAccess(a.vault);
+  confirmAccess(b.vault);
   const store = Store.open(a.vault);
   store.sync();
   store.close();

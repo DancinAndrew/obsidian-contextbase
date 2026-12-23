@@ -10,7 +10,8 @@
 import { lstatSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { linkTarget } from "./markdown.ts";
-import { MEMORY_FOLDER, type MemoryInfo, type MEMORY_TYPES, type Store } from "./store.ts";
+import { MEMORY_FOLDER, type MEMORY_TYPES } from "./rules.ts";
+import type { MemoryInfo, Store } from "./store.ts";
 import { jaccard, tokenize } from "./text.ts";
 import { isExcluded, locationOf } from "./vault.ts";
 import { sourceRef } from "./source.ts";
