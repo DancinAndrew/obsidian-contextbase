@@ -1,7 +1,7 @@
 // What one profile may see right now: the rules, the notes they admit and the decisions in force.
 // No search engine here, so a host without node:sqlite (the plugin) applies exactly the same rules.
 import { realpathSync } from "node:fs";
-import { allowedTools, approvedConfig, type VaultConfig } from "./config.ts";
+import { approvedConfig, profileName, toolsFor, type VaultConfig } from "./config.ts";
 import { loadHeads } from "./ledger.ts";
 import { catalog, inspectNote, select, type Note } from "./projection.ts";
 import { matchesPath, type Profile } from "./reading-policy.ts";
@@ -30,7 +30,7 @@ export class TopicScope {
   protected cache = new Map<string, Note>();
   protected closed = false;
 
-  constructor(vault: string, profileId = process.env.CONTEXTBASE_PROFILE ?? "default") {
+  constructor(vault: string, profileId = profileName()) {
     this.root = realpathSync.native(vault);
     this.vaultId = vaultKey(this.root);
     this.profileId = profileId;
@@ -40,7 +40,7 @@ export class TopicScope {
   }
 
   protected version(config: VaultConfig) {
-    return digest(JSON.stringify([this.vaultId, config, this.profileId, allowedTools(config)]));
+    return digest(JSON.stringify([this.vaultId, config, this.profileId, toolsFor(config, this.profileId)]));
   }
 
   // For whoever derives something from the notes: they are no longer the ones read before.
@@ -77,7 +77,12 @@ export class TopicScope {
     const topics = config.reading.topics.filter(t => profile.topics.includes(t.id)).map(t => ({
       ...t, exclude: [...config.exclude, ...(profile.deny ?? []), ...(t.exclude ?? [])],
     }));
-    return { config, profile, topics };
+    return { config, profile, topics, tools: toolsFor(config, profile.id) };
+  }
+
+  // What an agent of this profile may name as a topic.
+  names(): string[] {
+    return (this.closed ? undefined : this.rules())?.profile.topics ?? [];
   }
 
   // What this profile can see of one topic now, for checking a proposal against the same rules as a read.

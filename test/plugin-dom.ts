@@ -1,6 +1,6 @@
 // Just enough of a page and of the `obsidian` module to run the built plugin in a test. It shows
 // that the wiring works, not how anything looks.
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 
@@ -112,6 +112,10 @@ class TFile {
   constructor(path: string) { this.path = path; }
 }
 
+function notes(vault: string): string[] {
+  return readdirSync(vault, { recursive: true, encoding: "utf8" }).filter(path => !path.startsWith(".") && path.endsWith(".md"));
+}
+
 // One running copy of the plugin in `vault`. `folders` is what Obsidian would list.
 export async function start(code: string, vault: string, language: string, folders: string[]) {
   const notices: string[] = [];
@@ -175,7 +179,7 @@ export async function start(code: string, vault: string, language: string, folde
   const app = {
     vault: {
       ...events, adapter: new FileSystemAdapter(), getAllFolders: () => folders.map(path => ({ path })),
-      getAbstractFileByPath: (path: string) => existsSync(join(vault, path)) ? new TFile(path) : null, getMarkdownFiles: () => [],
+      getAbstractFileByPath: (path: string) => existsSync(join(vault, path)) ? new TFile(path) : null, getMarkdownFiles: () => notes(vault).map(path => new TFile(path)),
     },
     workspace: {
       ...events, onLayoutReady: (ready: () => void) => ready(), getLeavesOfType: () => view ? [{ view }] : [],

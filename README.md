@@ -125,6 +125,8 @@ contextbase init --vault ~/path/to/vault --yes
 | `prompt` | UserPromptSubmit | On a session's first prompt only, injects up to two related memories |
 | `stop` | Stop | If the turn changed files, or five turns went by without a save, asks once whether to save |
 
+In a vault with topics, `session-start` lists the approved decisions, unconfirmed progress and what to read first for one topic, `prompt` searches that topic every time, and `stop` asks for a progress report: what is done, what is open, what comes next. See [M6](docs/m6.md).
+
 ## A memory note
 
 ```markdown
@@ -197,6 +199,7 @@ Every command takes `--vault <path>`, or reads `CONTEXTBASE_VAULT`.
 ```
 
 - `tools` defaults to all four after explicit consent. The comma-separated `CONTEXTBASE_TOOLS` can only narrow the set in its own process. Empty, unknown or disjoint lists fail closed. Set `"tools":["save"]` in the vault for write-only clients, including hooks. A server-only environment variable cannot configure a separate hook process. Save-only still indexes approved files for validation and duplicate checks.
+- With a `reading` policy, a profile may have its own `tools`, which can only be fewer than the vault's. Name the profile in the start command: `serve --profile <id>` and `hook … --profile <id>`, both of them. Without it, a process runs as `default`. See [two roles](docs/m7.md).
 - `access` lists paths without indexing bodies. The first confirmation, and any change that may widen access, asks you to type a code in a terminal. `--yes` does not replace that. It only confirms rules that are unchanged or tighter. The rules cover existing and future Markdown files at this location. Missing consent, invalid settings or a rule change block access until you confirm, then restart all clients. An existing installation also needs confirmation. Stop old binaries before changing rules.
 - `exclude`: folders kept out of the index and refused by `fetch`. Folders that start with a dot and `node_modules` are always skipped.
 - `saveDeny`: a memory that mentions one of these words is not written.
@@ -233,7 +236,7 @@ Check the output for any unverified Claude registration left in place. For a mig
 - [x] M4 [Research and design](docs/m4.md) for shared project memory across Codex, Claude Code, Antigravity and Muse
 - [x] M5 [Scope queries and verify sources before retrieval](docs/m5.md) (isolated tests)
 - [ ] M6 [Decision review and version checks](docs/m6.md) (isolated tests done), then the Obsidian desktop plugin
-- [ ] M7 Test real cross-client handoffs, with separate evidence for each direction and capability
+- [ ] M7 Test real cross-client handoffs, with separate evidence for each direction and capability ([roles and test tool](docs/m7.md) done. Claude Code and Codex handed over to each other once in each direction, Antigravity not run)
 - [ ] M8–M9 Verify the plugin lifecycle, then evaluate community submission and production adoption separately
 
 ## License

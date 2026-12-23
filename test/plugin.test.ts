@@ -97,14 +97,14 @@ test("rules that the form can't show survive it, and it says which ones they are
   expected.reading!.topics[0]!.folders!.push("Live");
   expected.reading!.profiles[1]!.allow.push("Live");
   assert.deepEqual(edited, expected);
-  assert.deepEqual(new Set(hiddenRules(base).map(rule => rule.kind)), new Set<Hidden>(["exclude", "tagTrees", "topic", "hubs",
+  assert.deepEqual(new Set(hiddenRules(base).map(rule => rule.kind)), new Set<Hidden>(["exclude", "tagTrees", "topic",
     "deny", "profile", "saveDeny", "memoryFolders", "idProperty", "tokenizer"]));
   assert.deepEqual(hiddenRules(RULES), []);
 });
 
 test("the form gives rules that load, and never more access than it was asked for", t => {
   const { vault } = vaultWith(t, NOTES);
-  const form: Form = { topics: [{ id: " Studies ", folders: ["Study"], tags: tagList("#exam, 考試、talk") }], exclude: ["Diary"], everywhere: false, propose: true };
+  const form: Form = { topics: [{ id: " Studies ", folders: ["Study"], tags: tagList("#exam, 考試、talk"), hubs: [] }], exclude: ["Diary"], everywhere: false, propose: true };
   const first = made(form);
   assert.deepEqual(first.reading, {
     topics: [{ id: "Studies", folders: ["Study"], tags: ["exam", "考試", "talk"] }],
@@ -122,7 +122,7 @@ test("the form gives rules that load, and never more access than it was asked fo
   const allow = (config: VaultConfig) => config.reading!.profiles[0]!.allow;
   assert.deepEqual(allow(edit(f => f.topics[0]!.folders.push("Work"))), ["Study", "Agent Memory", "Work"]);
   // A folder that is no longer chosen is out of reach again, but one inside it can stay.
-  const wide = edit(f => f.topics.push({ id: "Two", folders: ["Work", "Work/Plans"], tags: [] }));
+  const wide = edit(f => f.topics.push({ id: "Two", folders: ["Work", "Work/Plans"], tags: [], hubs: [] }));
   assert.deepEqual(allow(edit(f => f.topics[1]!.folders = ["Work/Plans"], wide)), ["Study", "Agent Memory", "Work/Plans"]);
   assert.deepEqual(allow(edit(f => f.topics.pop(), wide)), ["Study", "Agent Memory"]);
   assert.deepEqual(edit(f => f.topics.pop(), wide).reading!.topics, first.reading!.topics);
@@ -134,9 +134,44 @@ test("the form gives rules that load, and never more access than it was asked fo
   assert.deepEqual([made(form, older).tools, made(form, older).saveDeny], [["search", "propose"], ["salary"]]);
 });
 
+test("a note to read first is within reach, and its links are not", t => {
+  const { vault } = vaultWith(t, { ...NOTES, "Home.md": "[[Diary/Today]] [[Study/Plan]]", "Other.md": "[[Diary/Today]]" });
+  const edit = (change: (form: Form) => void, base: VaultConfig) => {
+    const copy = formOf(base);
+    change(copy);
+    return made(copy, base);
+  };
+  const files = (config: VaultConfig) => previewAccess(vault, config).profiles[0]!.files;
+  const added = edit(f => f.topics[0]!.hubs.push("Home.md"), RULES);
+  assert.deepEqual(added.reading!.topics[0], { id: "Studies", folders: ["Study"], hubs: ["Home.md"] });
+  assert.deepEqual(added.reading!.profiles[0]!.allow, ["Study", "Agent Memory", "Home.md"]);
+  assert.deepEqual(files(added), ["Home.md", "Study/Plan.md"]);
+  // Taken out again, or replaced, it leaves nothing behind.
+  assert.equal(JSON.stringify(edit(f => f.topics[0]!.hubs.pop(), added)), JSON.stringify(RULES));
+  assert.deepEqual(files(edit(f => f.topics[0]!.hubs = ["Other.md"], added)), ["Other.md", "Study/Plan.md"]);
+  // One that lies in a folder of the topic needs no grant of its own.
+  assert.deepEqual(edit(f => f.topics[0]!.hubs.push("Study/Plan.md"), RULES).reading!.profiles, RULES.reading!.profiles);
+  // One that was put out of reach in the file stays there.
+  const kept = structuredClone(added);
+  kept.reading!.profiles[0]!.allow = ["Study", "Agent Memory"];
+  assert.deepEqual(edit(f => f.topics[0]!.folders.push("Work"), kept).reading!.profiles[0]!.allow, ["Study", "Agent Memory", "Work"]);
+});
+
+test("the switch for proposals is about the profile in the form, and says which tools are held back", () => {
+  const limited = structuredClone(RULES);
+  limited.reading!.profiles[0]!.tools = ["search", "recent"];
+  assert.equal(formOf(limited).propose, false);
+  assert.deepEqual(hiddenRules(limited), [{ kind: "tools", value: "search, recent" }]);
+  assert.equal(JSON.stringify(made(formOf(limited), limited)), JSON.stringify(limited));
+  const on = made({ ...formOf(limited), propose: true }, limited);
+  assert.deepEqual([on.tools, on.reading!.profiles[0]!.tools], [RULES.tools, ["search", "recent", "propose"]]);
+  const off = made({ ...formOf(on), propose: false }, on);
+  assert.deepEqual([off.tools, off.reading!.profiles[0]!.tools], [["search", "fetch", "recent"], ["search", "recent"]]);
+});
+
 test("a form that can't work says why", () => {
   const form = (...topics: Form["topics"]): Form => ({ topics, exclude: [], everywhere: false, propose: true });
-  const topic = (id: string, folders = ["Study"], tags: string[] = []) => ({ id, folders, tags });
+  const topic = (id: string, folders = ["Study"], tags: string[] = [], hubs: string[] = []) => ({ id, folders, tags, hubs });
   assert.equal(problem(form()), "noTopic");
   assert.equal(problem(form(topic(""))), "topicName");
   assert.equal(problem(form(topic("a"), topic("a"))), "sameName");
@@ -144,6 +179,8 @@ test("a form that can't work says why", () => {
   assert.equal(problem(form(topic("a", ["Study"], ["not!valid"]))), "tag");
   assert.equal(problem(form(topic("a", [], ["exam"]))), "noPlace");
   assert.equal(problem({ ...form(topic("a", [], ["exam"])), everywhere: true }), "none");
+  assert.equal(problem(form(topic("a", [], [], ["Home.md"]))), "none");
+  assert.equal(problem(form(topic("a", [], ["exam"], ["Home.md"]))), "noPlace");
   assert.equal(problem({ ...form(topic("a")), exclude: ["agent memory"] }), "memory");
   // "manual" belongs to another profile, and this form must not change it.
   const taken = formOf(COMPLEX);
@@ -272,6 +309,25 @@ test("setting up: nothing is saved before the list of notes was shown, nor when 
   assert.deepEqual(added!.querySelectorAll("li").map(li => li.text), ["Diary/Today.md"]);
   // The focus is on the list, so that a second Enter can't confirm what nobody has read.
   assert.equal(app.page.activeElement, el.querySelector(".contextbase-result"));
+});
+
+test("choosing a note to read first: only notes that can be one are offered, and the user sees what it adds", async t => {
+  const { vault } = vaultWith(t, { ...NOTES, "Home.md": "[[Diary/Today]] [[Study/Plan]]", "Agent Memory/Old.md": "x", "Private/Key.md": "x" });
+  saveConfig(vault, { ...RULES, exclude: ["Private"] });
+  confirmAccess(vault);
+  const app = await start(code, vault, "en", []);
+  t.after(app.stop);
+  const el = app.settings();
+  for (const path of ["Agent Memory/Old.md", "Private/Key.md", "Home.md"]) {
+    app.choose(path);
+    el.one("button", "Add note").click();
+  }
+  assert.deepEqual(el.querySelectorAll(".contextbase-folder").map(chip => chip.text.split("\n")[0]), ["Study", "Home.md", "Private"]);
+  el.one("button", "Show what agents could read").click();
+  assert.match(el.text, /also picks "Home\.md" and the notes it links to/);
+  el.one("button", "Let agents read these 3 notes").click();
+  assert.deepEqual(approvedConfig(vault).reading!.topics, [{ id: "Studies", folders: ["Study"], hubs: ["Home.md"] }]);
+  assert.doesNotMatch(el.text, /Only in the file/);
 });
 
 test("reviewing: the user sees everything first, and each button does what it says", async t => {

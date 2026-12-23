@@ -141,6 +141,7 @@
 | [REGT-URRED/CONTEXTBASE](https://github.com/REGT-URRED/CONTEXTBASE)（npm 的 `contextbase`） | JavaScript，0★，2026-10 | 依 README 開頭：一個指令在專案裡建立 `contextbase/` 資料夾，存決定、待辦與變更紀錄，並把更新規則注入 agent 會讀的指示檔 | 記憶放在每個專案裡，正是 v0 放棄的做法。npm 名稱已被它使用，所以本專案的套件名用 `obsidian-contextbase` |
 | [gastownhall/beads](https://github.com/gastownhall/beads)（原 steveyegge/beads） | Go，28.6k★ | 用 git 版控的 issue tracker 當 agent 記憶；工作之間有相依關係，可以直接查「下一件能做的事」 | 專注在程式開發的工作項目，不處理知識筆記 |
 | [seriousz158/project-continuity](https://github.com/seriousz158/project-continuity) | 93★ | 單一 `.relay/CURRENT.md` 保存目標、任務、阻礙、證據與決定；寫入前做修訂檢查並取得 writer lease，避免兩個 agent 互相覆蓋；沒有證據不能把任務標成完成 | 一個專案一個檔、會被覆寫，所以需要鎖；Contextbase 一則一檔、只新增，不需要鎖 |
+| [jaredrhod/ai-memory-vault](https://github.com/jaredrhod/ai-memory-vault)（12/23 補充，[作者說明](https://jaredrhod.substack.com/p/your-ai-forgets-everything-mine-doesnt)） | Markdown 範本，771★，CC BY-SA 4.0 | 收工寫日誌（完成、未完成、下一步），開頭先放索引；一種工作一則入口筆記，寫明先讀什麼 | 固定資料夾與人工索引，由 AI 直接改寫個人資料。本專案只借概念，不複製範本文字，做法見 [M6 交接迴路](m6.md) |
 | [AVIDS2/memorix](https://github.com/AVIDS2/memorix) | 919★ | 依描述：透過 MCP 讓 Claude Code、Codex、Cursor 共用記憶 | 以寫程式為主，細讀後再比較 |
 | [modiqo/waggle](https://github.com/modiqo/waggle) | 602★ | 依描述：交接時傳一個可解析的參照，而不是貼上整段內容 | 針對程式產物的參照 |
 

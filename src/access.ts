@@ -4,8 +4,8 @@
 // certainly tighter, has to be confirmed by a person: in a terminal, or in the plugin.
 import { existsSync, readFileSync } from "node:fs";
 import {
-  configuredTools, confirmAccess, confirmedConfig, loadConfig, localFile, parseConfig, requirePersistentTools,
-  saveConfig, type VaultConfig,
+  configuredTools, confirmAccess, confirmedConfig, loadConfig, localFile, parseConfig, profileTools, requirePersistentTools,
+  saveConfig, TOOLS, type VaultConfig,
 } from "./config.ts";
 import { matchesPath, under, type Profile, type ReadingPolicy, type Topic } from "./reading-policy.ts";
 import { isExcluded, MEMORY_FOLDER } from "./rules.ts";
@@ -21,7 +21,7 @@ export interface AccessPreview {
   mode: "scoped" | "compatible"; // with or without a reading policy
   tools: string[];
   exclude: string[];
-  profiles: Array<{ id: string; topics: string[]; files: string[] }>; // scoped: what each may read now
+  profiles: Array<{ id: string; topics: string[]; tools: string[]; files: string[] }>; // scoped: what each may do and read now
   files: string[]; // compatible: every visible note
   onDisk: string; // identifies the config file as it was when this preview was made
 }
@@ -104,6 +104,8 @@ function widenedProfile(a: VaultConfig, old: Profile, b: VaultConfig, profile: P
     ...outside(profile.allow, old.allow).map(path => `may also read ${place(path)}`),
     ...released(old.deny ?? [], keptFrom(b, profile)).map(path => `may also read ${place(path)}`),
     ...profile.topics.filter(id => !old.topics.includes(id)).map(id => `may also read the topic ${quote(id)}`),
+    ...TOOLS.filter(tool => tool !== "save" && old.tools && !old.tools.some(t => t === tool) && (!profile.tools || profile.tools.some(t => t === tool)))
+      .map(tool => `may use the tool ${quote(tool)}`),
   ];
   if (old.delivery === "references" && profile.delivery !== "references")
     reasons.push("gets the text of notes, not only references to them");
@@ -137,7 +139,7 @@ export function previewAccess(vault: string, config?: VaultConfig): AccessPrevie
     tools: configuredTools(rules),
     exclude,
     profiles: (reading?.profiles ?? []).map(profile => (
-      { id: profile.id, topics: profile.topics, files: scanGrant(vault, rules, profile).map(file => file.path) })),
+      { id: profile.id, topics: profile.topics, tools: profileTools(rules, profile), files: scanGrant(vault, rules, profile).map(file => file.path) })),
     files: reading ? [] : scanVault(vault, exclude).map(file => file.path),
     onDisk,
   };

@@ -20,7 +20,7 @@ const USAGE = `contextbase ${VERSION}: shared memory for AI agents, kept as note
 Usage:
   contextbase access --vault <path>                review who may read what, confirm it in a terminal
   contextbase access --vault <path> --yes          confirm without a question, unless it widens access
-  contextbase serve --vault <path>                 run the MCP server on stdio
+  contextbase serve --vault <path> [--profile <id>]  run the MCP server on stdio
   contextbase index --vault <path>                 bring the index up to date
   contextbase search <words> --vault <path>        search notes and memories
   contextbase recent --vault <path>                print the recent-work digest
@@ -31,13 +31,14 @@ Usage:
   contextbase reconfirm <id> --vault <path>        approve a decision again after a change, in a terminal
   contextbase restore-note <id> --vault <path>     put the approved note back, in a terminal
   contextbase exclude list|add|remove [folder] --vault <path>
-  contextbase hook session-start|prompt|stop --vault <path> --client claude|codex
+  contextbase hook session-start|prompt|stop --vault <path> --client claude|codex|antigravity [--profile <id>]
   contextbase migrate|restore --vault <path> [--yes]  vault-local Codex save probe
   contextbase init --vault <path> [--scope vault|user] [--yes]
   contextbase uninstall --vault <path> [--scope vault|user] [--yes]
   contextbase doctor --vault <path>
 
-With a reading policy, search/recent/fetch also accept --topic <id> or --active <note.md>.
+With a reading policy, search/recent/fetch also accept --topic <id> or --active <note.md>, and --profile <id>
+names the role a command runs as. Without it, that is "default".
 --vault can be left out when CONTEXTBASE_VAULT is set.`;
 
 async function main(argv: string[]): Promise<number> {
@@ -52,6 +53,7 @@ async function main(argv: string[]): Promise<number> {
       client: { type: "string" },
       scope: { type: "string" },
       topic: { type: "string" },
+      profile: { type: "string" },
       active: { type: "string" },
       lines: { type: "string" },
       revision: { type: "string" },
@@ -68,6 +70,14 @@ async function main(argv: string[]): Promise<number> {
   if (values.help || !command) {
     console.log(USAGE);
     return command || values.help ? 0 : 1;
+  }
+
+  if (values.profile !== undefined) {
+    if (!["serve", "hook", "search", "recent", "fetch", "doctor"].includes(command))
+      throw new UsageError(`--profile has no meaning for ${command}`);
+    const given = process.env.CONTEXTBASE_PROFILE;
+    if (given !== undefined && given !== values.profile) throw new UsageError("--profile and CONTEXTBASE_PROFILE name different roles");
+    process.env.CONTEXTBASE_PROFILE = values.profile;
   }
 
   if (command === "search" || command === "recent" || command === "fetch") {
@@ -157,8 +167,8 @@ async function access(values: Options): Promise<number> {
       say("Agents may record progress without your approval. It is marked as unconfirmed and expires after", LIMITS.progressDays, "days.");
     }
     say("All profiles, present and future Markdown. Global exclusions:", JSON.stringify(config.exclude));
-    for (const { id, files } of preview.profiles) {
-      say(JSON.stringify(id), files.length, "files readable locally to evaluate topics. No bodies indexed.");
+    for (const { id, tools, files } of preview.profiles) {
+      say(JSON.stringify(id), "may use", (tools.join(", ") || "nothing") + ".", files.length, "files readable locally to evaluate topics. No bodies indexed.");
       list(files);
     }
   } else {

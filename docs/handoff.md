@@ -1,5 +1,21 @@
 # Contextbase 開發交接
 
+## M7 準備｜2026-12-23
+
+- a7f88b1 之上的工作樹，和下一節同一批未提交修改。新增兩個角色的設定、`--profile`、Antigravity 事件格式與[交接測試工具](m7.md)，假設見 [G25–G36](assumptions.md)。
+- 新增 `src/clients.ts`、`scripts/m7/`、`test/m7-{roles,handoff}.test.ts`。調整 `src/{access,cli,commands,config,hooks,install,proposals,reader,reading-policy,scope,server}.ts` 與 `plugin/{form,settings,strings}.ts`。
+- 修正一個遺失決定的問題：只改摘要的取代案不再被當成重複。
+- 接手先跑 `npm run typecheck` 與 `npm test`（255 項），再看 `node scripts/m7/handoff.ts claude codex` 會啟動什麼。加 `--run` 會使用真實額度，每一批都要本人先同意。
+- 真實測試跑了 7 個工作階段。Claude Code 與 Codex 兩個方向各通過一次，過程與限制見 [M7](m7.md)。Antigravity 四向、對照組與其他真實案例 **NOT RUN**。
+- 經本人同意把 Codex 從 0.177.0 升級到 0.180.0。沒有改客戶端全域設定，沒有推送或發布。
+
+## 交接迴路｜2026-12-23
+
+- a7f88b1 之上的工作樹。參考 [AI Memory Vault](related-work.md) 後補上主題模式的收工提醒、易讀的開工摘要與入口筆記，[規則與限制](m6.md)，假設見 [G19–G24](assumptions.md)。
+- 新增 `src/briefing.ts`、`test/m6-handoff.test.ts`。調整 `src/{hooks,instructions,projection,reader,server}.ts` 與 `plugin/{form,settings,strings}.ts`。舊的相容模式輸出不變。
+- 接手先跑 `npm run typecheck` 與 `npm test`（232 項）。下一步是 M7 真實客戶端交接，先決定代理是否共用一個角色。
+- 匯入原生記憶尚未開始，排在 M7 之後，要另行同意。正式庫、客戶端設定與原生記憶均未變更，沒有推送或發布。
+
 ## M6 第二片｜2026-12-23
 
 - 999d524 之上的工作樹。分工表 R1–R3 都採 B，細節假設見 [G8–G18](assumptions.md)，[規則、限制與驗收](m6.md)。

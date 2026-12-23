@@ -22,6 +22,7 @@ const topic = z.strictObject({
 const profile = z.strictObject({
   id: name, topics: z.array(name).min(1), allow: z.array(z.union([z.literal("."), path])).min(1),
   deny: paths.optional(),
+  tools: z.array(z.enum(["search", "fetch", "recent", "propose"])).min(1).optional(), // fewer than the vault's, never more
   delivery: z.enum(["passages", "references"]).optional(),
 });
 

@@ -5,7 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { lstatSync, realpathSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { TOKENIZER_NAMES, type TokenizerName } from "./text.ts";
-import { readingSchema, type ReadingPolicy } from "./reading-policy.ts";
+import { readingSchema, type Profile, type ReadingPolicy } from "./reading-policy.ts";
 
 export interface VaultConfig {
   exclude: string[]; // vault-relative folders kept out of the index and out of fetch
@@ -67,6 +67,24 @@ export function allowedTools(config: VaultConfig): string[] {
   const tools = configuredTools(config).filter(name => requested.includes(name));
   if (!tools.length) throw new Error("No tools in common between config and CONTEXTBASE_TOOLS");
   return tools;
+}
+
+// The role this process was started for. Its launcher decides, never a tool call or a note.
+export function profileName(): string {
+  return process.env.CONTEXTBASE_PROFILE ?? "default";
+}
+
+// What the rules let one role do, whatever this process was limited to.
+export function profileTools(config: VaultConfig, profile: Profile): string[] {
+  return configuredTools(config).filter(name => !profile.tools || (profile.tools as string[]).includes(name));
+}
+
+// What a role may do in this process. Empty for a role that doesn't exist.
+export function toolsFor(config: VaultConfig, id = profileName()): string[] {
+  const profile = config.reading?.profiles.find(p => p.id === id);
+  if (!profile) return [];
+  const mine = profileTools(config, profile);
+  return allowedTools(config).filter(name => mine.includes(name));
 }
 
 export function localFile(vault: string, name: string): string {

@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { allowedTools, approvedConfig, type VaultConfig } from "./config.ts";
+import { approvedConfig, type VaultConfig } from "./config.ts";
 import { firstIdOf } from "./decision.ts";
 import { chunkLines } from "./markdown.ts";
 import { loadHead, loadHeads } from "./ledger.ts";
@@ -24,6 +24,7 @@ export interface ReadRequest {
   path?: string;
   lines?: string;
   revision?: string;
+  whole?: true; // for the host only: `recent` gives all of a decision, not just its first passage, and the hubs first
 }
 type Status = "ok" | "select" | "denied" | "unavailable" | "missing" | "stale";
 interface Passage { note: VisibleNote; first: number; last: number }
@@ -39,7 +40,11 @@ function evidence({ note, first, last }: Passage) {
   const { record } = note;
   return {
     ...citation(note), kind: record ? "memory" : "note", type: record?.type,
-    ...(record ? { decisionId: record.decisionId, decisionRevision: record.revision, approvedAt: record.at } : {}),
+    ...(note.entry ? { entry: note.entry } : {}),
+    ...(record ? {
+      summary: safeText(note.signals.properties.summary?.[0] ?? ""),
+      decisionId: record.decisionId, decisionRevision: record.revision, approvedAt: record.at,
+    } : {}),
     startLine: first, endLine: last, passageRevision: digest(original), redacted: raw !== original,
     text: raw.slice(0, max), truncated: raw.length > max,
     links: note.links, sources: note.sources.map(citation),
@@ -77,6 +82,22 @@ export function emptyResult(status: Status): ReadResult {
   return { status, checkedAt: new Date().toISOString(), items: [] };
 }
 
+export interface TopicSummary { id: string; decisions: number; reports: number; last?: string }
+
+// What a new session starts with. Which topics there are only matters when it isn't clear which one.
+export function briefOnce(vault: string, req: Omit<ReadRequest, "tool">): { result: ReadResult; topics: TopicSummary[] } {
+  let reader: TopicReader | undefined;
+  try {
+    reader = new TopicReader(vault);
+    const result = reader.read({ ...req, tool: "recent", limit: 50, whole: true });
+    return { result, topics: result.status === "select" ? reader.topics() : [] };
+  } catch {
+    return { result: emptyResult("unavailable"), topics: [] };
+  } finally {
+    reader?.close();
+  }
+}
+
 export function readOnce(vault: string, req: ReadRequest): ReadResult {
   let reader: TopicReader | undefined;
   try {
@@ -87,6 +108,14 @@ export function readOnce(vault: string, req: ReadRequest): ReadResult {
   } finally {
     reader?.close();
   }
+}
+
+// Decisions first, the newest approval leading: a sync or a clone may give every file the same time.
+// Then what the topic's hubs say to read, in their order, and then what changed last.
+function byRecency({ note: a }: Passage, { note: b }: Passage): number {
+  const place = (note: VisibleNote) => note.rank ?? Number.MAX_SAFE_INTEGER;
+  const time = (note: VisibleNote) => note.record ? Date.parse(note.record.at) : note.mtime;
+  return Number(!!b.record) - Number(!!a.record) || place(a) - place(b) || time(b) - time(a) || (a.path < b.path ? -1 : 1);
 }
 
 // Per-process, per-topic index. Unselected text never contributes terms, scores or limits.
@@ -135,9 +164,11 @@ class PassageIndex {
       if (first > last) return result;
       result.items.push(evidence({ note, first, last }));
     } else if (req.tool === "recent") {
-      result.items = [...this.first.values()].filter(matches).sort((a, b) =>
-        Number(!!b.note.record) - Number(!!a.note.record) || b.note.mtime - a.note.mtime ||
-        (a.note.path < b.note.path ? -1 : 1)).slice(0, limit).map(evidence);
+      const found = [...this.first.values()].filter(matches).sort(byRecency);
+      // However many decisions there are, a briefing says where to start.
+      if (req.whole) found.sort((a, b) => Number(!!b.note.entry) - Number(!!a.note.entry));
+      result.items = found.slice(0, limit).map(p =>
+        evidence(req.whole && p.note.record ? { note: p.note, first: p.note.bodyStart + 1, last: p.note.lines.length } : p));
     } else {
       const match = matchQuery(tokenize(req.query ?? "", this.tokenizer).slice(0, 128));
       if (!match) return result;
@@ -200,17 +231,19 @@ export class TopicReader extends TopicScope {
     return hits.length === 1 ? hits[0] : undefined;
   }
 
+  private reports(now: number): Progress[] {
+    try {
+      return progress(this.root, new Date(now));
+    } catch {
+      return []; // a damaged folder leaves only these out
+    }
+  }
+
   // Not in the index: these come and go without any note changing, and never compete with evidence.
   private unconfirmed(req: ReadRequest, rules: { config: VaultConfig; profile: Profile; topic: Topic }, index: Catalog,
     selection: Selection, governance: Governance): Unconfirmed[] {
     if (req.tool === "fetch" || req.kind === "note") return [];
-    let reports: Progress[];
-    try {
-      reports = progress(this.root, new Date(governance.now));
-    } catch {
-      return []; // a damaged folder leaves only these out
-    }
-    let ranked = reports.filter(({ proposal: p }) => p.topic === rules.topic.id && p.profile === rules.profile.id)
+    let ranked = this.reports(governance.now).filter(({ proposal: p }) => p.topic === rules.topic.id && p.profile === rules.profile.id)
       .map(report => ({ ...report, summary: safeText(report.proposal.summary), text: safeText(report.proposal.body), score: 0 }));
     if (req.tool === "search") {
       const terms = (text: string) => tokenize(text, rules.config.tokenizer);
@@ -236,6 +269,27 @@ export class TopicReader extends TopicScope {
     return found;
   }
 
+  // How much each topic holds for this profile, and since when. Nothing of what it says.
+  topics(): TopicSummary[] {
+    const views = this.views();
+    const now = Date.now();
+    const reports = this.reports(now);
+    const topics = views.map(({ config, profile, topic, index, heads, selection }) => {
+      const governance = { heads, now, hash: digest };
+      const mine = reports.filter(r =>
+        backing(r.proposal, index, selection, governance, { config, profile, topic }, memoryFolder(new Date(now))));
+      const decided = [...selection.notes.values()].flatMap(record => record ? [record.at] : []);
+      const last = [...decided, ...mine.map(r => r.proposal.createdAt)].sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+      return { id: topic.id, decisions: decided.length, reports: mine.length, ...(last ? { last } : {}) };
+    });
+    // As in read(): rules that changed meanwhile end this reader.
+    if (this.version(approvedConfig(this.root)) !== this.policyVersion) {
+      this.close();
+      return [];
+    }
+    return topics;
+  }
+
   read(req: ReadRequest): ReadResult {
     if (this.closed) return emptyResult("unavailable");
     try {
@@ -244,11 +298,12 @@ export class TopicReader extends TopicScope {
         this.close();
         return emptyResult("denied");
       }
-      const { config, profile, topics } = rules;
-      if (!allowedTools(config).includes(req.tool)) return emptyResult("denied");
+      const { config, profile, topics, tools } = rules;
+      if (!tools.includes(req.tool)) return emptyResult("denied");
       const meta = { vaultId: this.vaultId, policyVersion: this.policyVersion, delivery: profile.delivery ?? ("passages" as const) };
       const requested = req.topic ?? process.env.CONTEXTBASE_TOPIC;
-      if (requested !== undefined && !profile.topics.includes(requested)) return { ...emptyResult("denied"), ...meta };
+      // Agents guess a topic from the folder's name. The answer is the same whether it exists or not.
+      if (requested !== undefined && !profile.topics.includes(requested)) return { ...emptyResult("denied"), ...meta, topics: profile.topics };
       if (requested === undefined && req.active === undefined) {
         const location = locationOf(this.root, req.cwd);
         if (!location || !matchesPath(location, profile.allow))
@@ -276,6 +331,7 @@ export class TopicReader extends TopicScope {
       if (profile.delivery === "references") {
         for (const item of result.items) {
           item.text = "";
+          delete item.summary;
           item.links = [];
           item.redacted = true;
         }

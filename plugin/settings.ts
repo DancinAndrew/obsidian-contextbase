@@ -3,26 +3,26 @@
 import { FuzzySuggestModal, Notice, PluginSettingTab, Setting, type App } from "obsidian";
 import { applyAccess, previewAccess, type AccessPreview } from "../src/access.ts";
 import { loadConfig, type VaultConfig } from "../src/config.ts";
-import { MEMORY_FOLDER } from "../src/rules.ts";
+import { isExcluded, MEMORY_FOLDER } from "../src/rules.ts";
 import { printable } from "../src/terminal.ts";
 import { configOf, formOf, hiddenRules, tagList, type Form, type TopicForm } from "./form.ts";
 import type ContextbasePlugin from "./main.ts";
 import { messageOf, modeOf } from "./model.ts";
 import { button, callout, focusOn, redraw, type Message } from "./ui.ts";
 
-class FolderPicker extends FuzzySuggestModal<string> {
-  private folders: string[];
-  private choose: (folder: string) => void;
+class PathPicker extends FuzzySuggestModal<string> {
+  private paths: string[];
+  private choose: (path: string) => void;
 
-  constructor(app: App, folders: string[], choose: (folder: string) => void) {
+  constructor(app: App, paths: string[], choose: (path: string) => void) {
     super(app);
-    this.folders = folders;
+    this.paths = paths;
     this.choose = choose;
   }
 
-  override getItems(): string[] { return this.folders; }
-  override getItemText(folder: string): string { return folder; }
-  override onChooseItem(folder: string): void { this.choose(folder); }
+  override getItems(): string[] { return this.paths; }
+  override getItemText(path: string): string { return path; }
+  override onChooseItem(path: string): void { this.choose(path); }
 }
 
 export class ContextbaseSettings extends PluginSettingTab {
@@ -112,7 +112,7 @@ export class ContextbaseSettings extends PluginSettingTab {
   }
 
   // The same when rows come or go. The one that had the focus may be gone, so `next` gets it, after
-  // a folder picker has closed.
+  // a picker has closed.
   private changed(next: string): void {
     this.next = this.message = undefined;
     this.draw();
@@ -126,7 +126,7 @@ export class ContextbaseSettings extends PluginSettingTab {
     this.form.topics.forEach((topic, i) => {
       const box = el.createDiv({ cls: "contextbase-topic" });
       this.topicName(box, topic, i, saved.has(topic.id));
-      this.folders(box, t.folders, "", topic.folders, `topic-${i}`, folder => folder !== MEMORY_FOLDER);
+      this.paths(box, t.folders, "", topic.folders, `topic-${i}`, "folder", folder => folder !== MEMORY_FOLDER);
       new Setting(box).setName(t.tags).setDesc(t.tagsHint).addText(text => {
         text.setValue(topic.tags.join(", ")).onChange(value => {
           topic.tags = tagList(value);
@@ -134,10 +134,12 @@ export class ContextbaseSettings extends PluginSettingTab {
         });
         text.inputEl.setAttr("aria-label", t.tags);
       });
+      this.paths(box, t.readFirst, t.readFirstHint, topic.hubs, `hub-${i}`, "note",
+        note => !isExcluded(note, [MEMORY_FOLDER, ...this.base?.reading?.memoryFolders ?? [], ...this.form.exclude]));
     });
     new Setting(el).addButton(b => {
       b.setButtonText(t.addTopic).onClick(() => {
-        this.form.topics.push({ id: "", folders: [], tags: [] });
+        this.form.topics.push({ id: "", folders: [], tags: [], hubs: [] });
         this.changed(`name-${this.form.topics.length - 1}`);
       });
       b.buttonEl.dataset.key = "add-topic";
@@ -166,23 +168,27 @@ export class ContextbaseSettings extends PluginSettingTab {
     });
   }
 
-  private folders(el: HTMLElement, name: string, hint: string, list: string[], key: string, offer: (folder: string) => boolean = () => true): void {
+  // A list of folders or notes, in the order in which they were added.
+  private paths(el: HTMLElement, name: string, hint: string, list: string[], key: string, kind: "folder" | "note",
+    offer: (path: string) => boolean = () => true): void {
     const t = this.plugin.t.settings;
     const row = new Setting(el).setName(name).setDesc(hint);
     const chosen = row.controlEl.createDiv({ cls: "contextbase-folders" });
-    for (const folder of list) {
+    for (const path of list) {
       const chip = chosen.createSpan({ cls: "contextbase-folder" });
-      chip.createSpan({ text: printable(folder) });
+      chip.createSpan({ text: printable(path) });
       const remove = button(chip, "×", () => {
-        list.splice(list.indexOf(folder), 1);
+        list.splice(list.indexOf(path), 1);
         this.changed(`add-${key}`);
       }, "contextbase-remove");
-      remove.setAttr("aria-label", t.remove(printable(folder)));
+      remove.setAttr("aria-label", t.remove(printable(path)));
     }
-    const add = button(chosen, t.addFolder, () => {
-      const folders = this.app.vault.getAllFolders(false).map(f => f.path).filter(f => !list.includes(f) && offer(f)).sort();
-      new FolderPicker(this.app, folders, folder => {
-        list.push(folder);
+    const add = button(chosen, kind === "folder" ? t.addFolder : t.addNote, () => {
+      const { vault } = this.app;
+      const paths = (kind === "folder" ? vault.getAllFolders(false) : vault.getMarkdownFiles()).map(f => f.path)
+        .filter(path => !list.includes(path) && offer(path)).sort();
+      new PathPicker(this.app, paths, path => {
+        list.push(path);
         this.changed(`add-${key}`);
       }).open();
     });
@@ -192,7 +198,7 @@ export class ContextbaseSettings extends PluginSettingTab {
   private limits(el: HTMLElement): void {
     const t = this.plugin.t.settings;
     new Setting(el).setName(t.limits).setHeading();
-    this.folders(el, t.exclude, t.excludeHint, this.form.exclude, "exclude");
+    this.paths(el, t.exclude, t.excludeHint, this.form.exclude, "exclude", "folder");
     const toggle = (name: string, hint: string, field: "everywhere" | "propose") =>
       new Setting(el).setName(name).setDesc(hint).addToggle(control => {
         control.setValue(this.form[field]).onChange(value => {
@@ -253,7 +259,7 @@ export class ContextbaseSettings extends PluginSettingTab {
     }
     this.readable(el, preview);
     if (preview.mode === "scoped") el.createEl("p", { cls: "contextbase-muted", text: t.atMost });
-    if (preview.tools.includes("propose")) el.createEl("p", { cls: "contextbase-muted", text: t.maySend });
+    if (preview.profiles.some(p => p.tools.includes("propose"))) el.createEl("p", { cls: "contextbase-muted", text: t.maySend });
     el.createEl("p", { cls: "contextbase-muted", text: t.future });
     if (this.mode === "confirmed" && JSON.stringify(config) === JSON.stringify(this.base)) {
       el.createEl("p", { text: t.noChange });

@@ -4,7 +4,6 @@
 // user. Progress is kept as the agent's own unconfirmed word for a while, and never replaces
 // anything. Bringing something into effect is in approvals.ts, for the user's interfaces only.
 import { z } from "zod";
-import { allowedTools } from "./config.ts";
 import {
   citationSchema, decisionId as decisionIdSchema, expired, firstIdOf, passage, plainText, type Citation, type Head,
 } from "./decision.ts";
@@ -126,8 +125,11 @@ export function propose(vault: string, scope: TopicScope, input: unknown, agent:
   if (!parsed.success) return refuse("invalid proposal: " + parsed.error.issues.map(i => i.path.join(".") || i.message).join(", "));
   const { sources, distinct, ...wanted } = parsed.data;
   const view = scope.view(wanted.topic);
-  if (!view) return refuse("topic not available");
-  const tools = allowedTools(view.config);
+  if (!view) {
+    const names = scope.names().map(name => JSON.stringify(name)).join(", ");
+    return refuse("topic not available" + (names && `. Use one of: ${names}`));
+  }
+  const { tools } = view;
   if (!tools.includes("propose")) return refuse("proposals are not enabled");
   const unconfirmed = wanted.type === "progress";
   if (unconfirmed && wanted.replaces)
@@ -161,8 +163,13 @@ export function propose(vault: string, scope: TopicScope, input: unknown, agent:
   if (before) return before;
   if (!baseMatches(head, wanted)) return { status: "conflict", reason: "that is not the current revision, read it again" };
 
-  const said = plainText(wanted.body);
-  if ([...cited, ...inEffect(view).map(d => d.note)].some(note => plainText(wordsOf(note)).includes(said)))
+  // A decision often changes in its summary alone, for the same reason as before. A replacement has
+  // to differ from what it replaces, and nothing else can make it superfluous.
+  const [headline, said] = [plainText(wanted.summary), plainText(wanted.body)];
+  const says = (note: Note) => plainText(wordsOf(note)).includes(said);
+  const { replaces } = wanted;
+  if ((!replaces && cited.some(says)) || inEffect(view).some(({ note, record }) =>
+    (!replaces || record.decisionId === replaces.decisionId) && says(note) && plainText(summaryOf(note)).includes(headline)))
     return { status: "known", reason: "the notes already say this" };
   // One report of progress is always much like the last, and it doesn't compete with a decision.
   const similar = unconfirmed ? [] : similarTo(view, request);
@@ -246,6 +253,10 @@ function wordsOf(note: Note): string {
   return note.lines.slice(note.bodyStart).join("\n");
 }
 
+function summaryOf(note: Note): string {
+  return note.signals.properties.summary?.[0] ?? "";
+}
+
 function inEffect(view: View) {
   return [...view.selection.notes].flatMap(([note, record]) => record ? [{ note, record }] : []);
 }
@@ -255,7 +266,7 @@ export function similarTo(view: View, p: Pick<Proposal, "summary" | "body" | "so
   const terms = (text: string) => new Set(tokenize(text, "bigram"));
   const mine = terms(p.summary + "\n" + p.body);
   return inEffect(view).filter(({ record }) => record.decisionId !== p.replaces?.decisionId).flatMap(({ note, record }) => {
-    const overlap = jaccard(mine, terms((note.signals.properties.summary?.[0] ?? "") + "\n" + wordsOf(note)));
+    const overlap = jaccard(mine, terms(summaryOf(note) + "\n" + wordsOf(note)));
     const shared = record.sources.some(s => p.sources.some(c => c.sourceId === s.sourceId));
     return overlap >= SIMILAR.any || (shared && overlap >= SIMILAR.sameSource)
       ? [{ decisionId: record.decisionId, revision: record.revision, path: note.path, overlap }] : [];

@@ -90,9 +90,10 @@ test("a hub cannot extend its grant through a cycle, an ambiguous name, attachme
   }
   const reader = start([{ id: "links", hubs: ["Nav.md"], exclude: ["Skip.md"] }]);
   const result = reader.read({ tool: "recent", topic: "links" });
-  assert.deepEqual(result.items.map(item => item.path).sort(), ["More.md", "Nav.md", "Peer.md"]);
+  // The hub leads, then its links in the order in which it names them.
+  assert.deepEqual(result.items.map(item => [item.path, item.entry]), [["Nav.md", true], ["Peer.md", undefined], ["More.md", undefined]]);
   const nav = reader.read({ tool: "fetch", topic: "links", path: "Nav.md" });
-  assert.deepEqual(nav.items[0]?.links, ["More.md", "Peer.md"]);
+  assert.deepEqual(nav.items[0]?.links, ["Peer.md", "More.md"]);
   assert.doesNotMatch(JSON.stringify([result, nav]), /Same|Cross|Indirect|Locked|Hush|Away|Skip|classified|privatetag|asset\.pdf|alias|pointer/);
   for (const path of ["Locked/Hush.md", "Ignored/Away.md", "Skip.md", "pointer.md", "asset.pdf", secret, "../Cross.md"]) {
     const result = reader.read({ tool: "fetch", topic: "links", path });
@@ -111,20 +112,20 @@ test("hooks reselect on each prompt, never filling unused space from a sibling t
   const options = { vault, client: "fixture" };
   const input = { session_id: "session", source: "startup", prompt: "commonmarker", cwd: vault };
   const root = runHook("session-start", input, options);
-  assert.match(root, /"select"/);
+  assert.match(root, /^- "edit"\n- "mix"$/m);
   assert.doesNotMatch(root, /commonmarker|\.md/);
-  for (const event of ["session-start", "prompt"] as const) {
+  for (const [event, found] of [["session-start", /"Drafts\/First\.md"/], ["prompt", /yellow/]] as const) {
     const output = runHook(event, { ...input, topic: "edit" }, options);
-    assert.match(output, /yellow/);
-    assert.doesNotMatch(output, /Track|purple|concealed/);
+    assert.match(output, found);
+    assert.doesNotMatch(output, /Track|purple|Other|concealed/);
     assert.ok(output.length <= 1500);
   }
   const switched = runHook("prompt", { ...input, active: "Audio/Track.md" }, options);
   assert.match(switched, /purple/);
   assert.doesNotMatch(switched, /First|yellow|concealed/);
   const cwd = runHook("session-start", { ...input, cwd: join(vault, "Drafts") }, options);
-  assert.match(cwd, /yellow/);
-  assert.doesNotMatch(cwd, /purple/);
+  assert.match(cwd, /First/);
+  assert.doesNotMatch(cwd, /Track|purple/);
   assert.equal(runHook("stop", input, options), "");
 });
 

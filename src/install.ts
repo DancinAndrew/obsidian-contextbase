@@ -9,7 +9,7 @@
 import { spawnSync } from "node:child_process";
 import { lstatSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
-import { allowedTools, approvedConfig, loadConfig, requirePersistentTools, ensureContextbaseDir } from "./config.ts";
+import { allowedTools, approvedConfig, loadConfig, profileName, requirePersistentTools, ensureContextbaseDir, toolsFor } from "./config.ts";
 import { localIso } from "./memory.ts";
 import { readHookRuns } from "./state.ts";
 import { Store } from "./store.ts";
@@ -345,8 +345,9 @@ export function doctor(ctx: InstallContext): string[] {
   const config = approvedConfig(ctx.vault);
   mark(true, "Access confirmed. Tools: " + allowedTools(config).join(", "));
   if (config.reading) {
-    const profile = config.reading.profiles.find(p => p.id === (process.env.CONTEXTBASE_PROFILE ?? "default"));
-    mark(!!profile, profile ? "Read-only. In-memory index per topic." : "No matching read profile. Requests will be denied.");
+    const tools = toolsFor(config);
+    mark(tools.length > 0, tools.length ? `Profile ${JSON.stringify(profileName())} may use: ${tools.join(", ")}. In-memory index per topic.`
+      : `No tools for the profile ${JSON.stringify(profileName())}. Requests will be denied.`);
   } else {
     const store = Store.open(ctx.vault);
     try {

@@ -23,6 +23,8 @@ export interface VisibleNote extends Note {
   links: string[];
   sources: Note[];
   record?: ActiveRecord;
+  entry?: true; // a hub of the topic
+  rank?: number; // its place in the order in which the hubs and their links are to be read
 }
 
 // Properties that mark a note as something an agent recorded, wherever the user keeps it.
@@ -111,6 +113,8 @@ export type Doubt = "source" | "changed" | "expired" | "missing" | "conflict" | 
 export interface Selection {
   notes: Map<Note, ActiveRecord | undefined>;
   doubts: Array<{ decisionId: string; reason: Doubt }>;
+  hubs: Set<Note>;
+  chain: Note[]; // each hub, and after it the notes it links to, in the order of the links
 }
 
 export type Catalog = ReturnType<typeof catalog>;
@@ -124,13 +128,19 @@ export function select(index: Catalog, topic: Topic, { heads, now, hash }: Gover
     if (ordinary(n) && matchesTopic(topic, n.path, n.signals)) notes.set(n, undefined);
   }
   // Single hop from explicitly configured hubs. A linked note cannot widen the grant.
+  const hubs = new Set<Note>();
+  const chain = new Set<Note>();
   for (const hub of topic.hubs ?? []) {
     const root = index.paths.get(hub.normalize("NFC"));
     if (!root || !ordinary(root)) continue;
     notes.set(root, undefined);
+    hubs.add(root);
+    chain.add(root);
     for (const target of root.signals.links) {
       const linked = index.resolve(root, target);
-      if (linked && ordinary(linked)) notes.set(linked, undefined);
+      if (!linked || !ordinary(linked)) continue;
+      notes.set(linked, undefined);
+      chain.add(linked);
     }
   }
   const sources = new Set(notes.keys());
@@ -167,7 +177,7 @@ export function select(index: Catalog, topic: Topic, { heads, now, hash }: Gover
       n.signals.properties.about.every(link => sources.has(index.resolve(n, linkTarget(link))!)));
     if (here) doubts.push({ decisionId, reason: head ? "conflict" : "unrecorded" });
   }
-  return { notes, doubts };
+  return { notes, doubts, hubs, chain: [...chain] };
 }
 
 // What keeps something out of agent memory for a profile: a word the vault bars, or a memory folder
@@ -209,7 +219,8 @@ export function backing(report: Report, index: Catalog, { notes }: Selection, { 
   return cited;
 }
 
-export function present(index: Catalog, { notes }: Selection): VisibleNote[] {
+export function present(index: Catalog, { notes, hubs, chain }: Selection): VisibleNote[] {
+  const ranks = new Map(chain.map((note, i) => [note, i]));
   return [...notes].map(([n, record]) => {
     const links = new Set<string>();
     for (const target of n.signals.links) {
@@ -218,8 +229,10 @@ export function present(index: Catalog, { notes }: Selection): VisibleNote[] {
     }
     const lines = n.lines.map((line, i) => i < n.bodyStart ? "" : safeLine(line));
     return {
-      ...n, originalLines: n.lines, lines, links: [...links].sort(),
+      ...n, originalLines: n.lines, lines,
+      links: [...links], // in the order of the note, which may be the order to read them in
       sources: record?.sources.map(c => index.ids.get(c.sourceId)!) ?? [], ...(record ? { record } : {}),
+      ...(hubs.has(n) ? { entry: true as const } : {}), ...(ranks.has(n) ? { rank: ranks.get(n)! } : {}),
     };
   });
 }

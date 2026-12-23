@@ -4,14 +4,18 @@
 //   prompt         on a session's first prompt only, the memories most related to it (D7)
 //   stop           at the end of a turn, ask once for a save when work may have gone unsaved
 //
+// In a vault with a reading policy the same moments serve one topic at a time: the digest is
+// briefing.ts, every prompt searches the topic, and stop asks for a progress report.
+//
 // Both clients send the same JSON on stdin and accept the same replies (M0): plain text on stdout
 // becomes context for session-start and prompt, and {"decision":"block","reason":...} keeps a
 // Stop from ending the turn, with the reason handed to the agent.
-import { allowedTools, approvedConfig } from "./config.ts";
+import { allowedTools, approvedConfig, profileName, toolsFor, type VaultConfig } from "./config.ts";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { briefing } from "./briefing.ts";
 import { buildDigest, describeMemory } from "./digest.ts";
-import { MEMORY_PURPOSE } from "./instructions.ts";
+import { MEMORY_PURPOSE, PROGRESS_PURPOSE } from "./instructions.ts";
 import {
   newSession,
   pruneSessions,
@@ -23,7 +27,7 @@ import {
 } from "./state.ts";
 import { MEMORY_FOLDER, Store } from "./store.ts";
 import { isExcluded, locationOf, realPath } from "./vault.ts";
-import { readOnce, type ReadResult, type Unconfirmed } from "./reader.ts";
+import { briefOnce, readOnce, type ReadResult, type Unconfirmed } from "./reader.ts";
 
 export interface HookInput {
   topic?: string;
@@ -66,6 +70,12 @@ export const STOP_REASON =
   "preference that another agent would need later, save it now with the `save` tool of the contextbase MCP server " +
   "(what and why, then what comes next). If there is nothing worth keeping, say so in one short sentence and stop.";
 
+export const PROGRESS_REASON =
+  "[Contextbase] Before you finish: if another agent would need to know where this work stands, call `propose` of the " +
+  "contextbase MCP server with type `progress`: what is done, what is still open, and the next step, citing the note " +
+  "lines it is about. If the user decided something, send that as a `decision`. It waits for their approval. " +
+  "If there is nothing worth keeping, say so in one short sentence and stop.";
+
 const EVENT_NAMES: Record<string, HookEvent> = {
   "session-start": "session-start",
   sessionstart: "session-start",
@@ -82,17 +92,23 @@ export function hookEvent(name: string | undefined): HookEvent | undefined {
 export function runHook(event: HookEvent, input: HookInput, options: HookOptions): string {
   const config = approvedConfig(options.vault);
   if (!config.reading && (input.topic !== undefined || input.active !== undefined)) return "";
-  const tools = allowedTools(config);
-  if (event === "stop" && !tools.includes("save")) return "";
+  const tools = config.reading ? toolsFor(config) : allowedTools(config);
+  const writes = config.reading ? "propose" : "save";
+  if (event === "stop" && !tools.includes(writes)) return "";
   const now = options.now ?? new Date();
   recordHookRun(options.vault, options.client, event, now);
-  if (config.reading) {
-    const tool = event === "session-start" ? "recent" : "search";
-    if (!tools.includes(tool) || (tool === "search" && !input.prompt?.trim())) return "";
-    const result = readOnce(options.vault, {
-      tool, topic: input.topic, active: input.active, cwd: input.cwd, query: input.prompt, limit: 2,
-    });
-    return fitted(result);
+  if (config.reading && event !== "stop") {
+    const { topic, active, cwd } = input;
+    if (event === "session-start") {
+      openSession(input, options, now);
+      const purpose = tools.includes("propose") ? `[Contextbase] ${PROGRESS_PURPOSE}` : "";
+      if (!tools.includes("recent")) return purpose;
+      const { result, topics } = briefOnce(options.vault, { topic, active, cwd });
+      return [purpose, briefing(result, topics, tools)].filter(Boolean).join("\n\n");
+    }
+    startTurn(input, options, now);
+    if (!tools.includes("search") || !input.prompt?.trim()) return "";
+    return fitted(readOnce(options.vault, { tool: "search", topic, active, cwd, query: input.prompt, limit: 2 }));
   }
   switch (event) {
     case "session-start":
@@ -100,7 +116,7 @@ export function runHook(event: HookEvent, input: HookInput, options: HookOptions
     case "prompt":
       return prompt(input, options, now);
     case "stop":
-      return stop(input, options);
+      return stop(input, options, config);
   }
 }
 
@@ -148,15 +164,7 @@ function* shortened(reports: Unconfirmed[]): Generator<Unconfirmed[]> {
 function sessionStart(input: HookInput, options: HookOptions, now: Date): string {
   const tools = allowedTools(approvedConfig(options.vault));
   if (!tools.includes("recent")) return "";
-  const id = input.session_id;
-  if (id) {
-    const existing = readSession(options.vault, id);
-    // A resumed or compacted session keeps its turn count; a new or cleared one starts over.
-    if (!existing || input.source === "startup" || input.source === "clear") {
-      writeSession(options.vault, id, newSession(options.client, now));
-    }
-    if (input.source === "startup") pruneSessions(options.vault, now);
-  }
+  openSession(input, options, now);
   const store = Store.open(options.vault);
   try {
     store.sync();
@@ -167,17 +175,31 @@ function sessionStart(input: HookInput, options: HookOptions, now: Date): string
   }
 }
 
-function prompt(input: HookInput, options: HookOptions, now: Date): string {
+function openSession({ session_id: id, source }: HookInput, options: HookOptions, now: Date): void {
+  if (!id) return;
+  const existing = readSession(options.vault, id);
+  // A resumed or compacted session keeps its turn count; a new or cleared one starts over.
+  if (!existing || source === "startup" || source === "clear") writeSession(options.vault, id, newSession(options.client, now));
+  if (source === "startup") pruneSessions(options.vault, now);
+}
+
+function startTurn(input: HookInput, options: HookOptions, now: Date): { id: string; state: SessionState } {
   const id = input.session_id ?? "unknown";
   const state = readSession(options.vault, id) ?? newSession(options.client, now);
   state.turn += 1;
   state.turnStartedAt = now.toISOString();
+  writeSession(options.vault, id, state);
+  return { id, state };
+}
+
+function prompt(input: HookInput, options: HookOptions, now: Date): string {
+  const { id, state } = startTurn(input, options, now);
   let output = "";
   if (!state.firstPromptHandled && input.prompt?.trim()) {
     state.firstPromptHandled = true;
+    writeSession(options.vault, id, state);
     if (allowedTools(approvedConfig(options.vault)).includes("search")) output = recall(input.prompt, input.cwd, options, now);
   }
-  writeSession(options.vault, id, state);
   return output;
 }
 
@@ -203,7 +225,7 @@ export function recall(text: string, cwd: string | undefined, options: HookOptio
   }
 }
 
-function stop(input: HookInput, options: HookOptions): string {
+function stop(input: HookInput, options: HookOptions, config: VaultConfig): string {
   if (input.stop_hook_active) return ""; // already continuing because of a Stop hook
   const id = input.session_id ?? "unknown";
   const state = readSession(options.vault, id);
@@ -213,12 +235,14 @@ function stop(input: HookInput, options: HookOptions): string {
   if (savedSince(options.vault, id, state, turnStart)) return "";
   if (state.lastBlockTurn !== null && state.turn - state.lastBlockTurn < STOP_RULES.quietTurnsAfterBlock) return "";
   const quietTurns = state.turn - (state.lastSaveTurn ?? 0);
-  const changed = changedSince(input.cwd ?? options.vault, turnStart, options.vault);
+  const profile = config.reading?.profiles.find(p => p.id === profileName());
+  const excluded = [...config.exclude, ...(profile?.deny ?? [])];
+  const changed = changedSince(input.cwd ?? options.vault, turnStart, options.vault, excluded);
   if (!changed && quietTurns < STOP_RULES.turnsWithoutSave) return "";
 
   state.lastBlockTurn = state.turn;
   writeSession(options.vault, id, state);
-  return JSON.stringify({ decision: "block", reason: STOP_REASON });
+  return JSON.stringify({ decision: "block", reason: config.reading ? PROGRESS_REASON : STOP_REASON });
 }
 
 function savedSince(vault: string, id: string, state: SessionState, since: number): boolean {
@@ -230,9 +254,8 @@ function savedSince(vault: string, id: string, state: SessionState, since: numbe
 
 // Whether any file under root changed after `since`, looking at no more than scanLimit entries.
 // Dot-folders, node_modules and the memory folder itself do not count (assumption H4).
-export function changedSince(root: string, since: number, vault: string): boolean {
+export function changedSince(root: string, since: number, vault: string, excluded: string[]): boolean {
   const memoryFolder = realPath(join(vault, MEMORY_FOLDER));
-  const excluded = approvedConfig(vault).exclude;
   const location = locationOf(vault, root);
   if (location && isExcluded(location, excluded)) return false;
   const pending = [realPath(root)];

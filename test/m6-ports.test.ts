@@ -59,7 +59,10 @@ test("one client proposes, only the user can approve, and then another client re
   const reader = await connect("claude-code");
   const { tools } = await writer.listTools(undefined, { timeout: 5000 });
   assert.deepEqual(tools.map(tool => tool.name).sort(), ["fetch", "propose", "recent", "search"]);
-  assert.match(writer.getInstructions() ?? "", /only the user can approve[\s\S]*Progress[^.]*unconfirmed/);
+  const instructions = writer.getInstructions() ?? "";
+  assert.match(instructions, /only the user can approve[\s\S]*Progress[^.]*unconfirmed/);
+  // All that a Codex model sees before it has found the tools: when to look, when to record, and how.
+  assert.match(instructions.slice(0, 247), /before answering.*user decides.*finish a task.*`propose`.*`decision`.*`progress`.*next\. /);
 
   const found = JSON.parse((await call(writer, "search", { topic: "trip", query: "Uji" })).text).items[0];
   const request = {

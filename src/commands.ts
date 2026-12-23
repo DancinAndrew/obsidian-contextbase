@@ -4,7 +4,8 @@ import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { createInterface } from "node:readline/promises";
 import { readStdin, UsageError, vaultOf, type Options } from "./args.ts";
-import { hookEvent, runHook, type HookInput } from "./hooks.ts";
+import { hookInput, hookOutput } from "./clients.ts";
+import { hookEvent, runHook } from "./hooks.ts";
 import {
   doctor,
   findOnPath,
@@ -51,16 +52,17 @@ async function hook(rest: string[], values: Options): Promise<number> {
   if (!event) throw new UsageError("Usage: contextbase hook session-start|prompt|stop --vault <path> --client <name>");
   try {
     const vault = vaultOf(values);
-    let input: HookInput = {};
+    const client = typeof values.client === "string" ? values.client : "unknown";
+    let sent: unknown;
     try {
-      input = JSON.parse((await readStdin()) || "{}") as HookInput;
+      sent = JSON.parse((await readStdin()) || "{}");
     } catch {
       // not JSON: treat as an empty event
     }
-    const client = typeof values.client === "string" ? values.client : "unknown";
+    const input = hookInput(client, sent);
     if (typeof values.topic === "string") input.topic = values.topic;
     if (typeof values.active === "string") input.active = values.active;
-    const output = runHook(event, input, { vault, client });
+    const output = hookOutput(client, event, runHook(event, input, { vault, client }));
     if (output) process.stdout.write(output.endsWith("\n") ? output : `${output}\n`);
   } catch (error) {
     process.stderr.write(`contextbase hook ${event}: ${error instanceof Error ? error.message : String(error)}\n`);

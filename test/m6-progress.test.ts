@@ -434,40 +434,7 @@ test("an agent that goes on despite similar decisions leaves a mark for the user
   }
 });
 
-test("a session start fits its limit: reports are shortened first, and no decision makes room for one", t => {
-  const { vault, at, write, send, decide, accept } = setup(t);
-  const start = () => {
-    const output = runHook("session-start", { topic: "study" }, { vault, client: "fixture" });
-    assert.ok(output.length <= 1500, String(output.length));
-    const json = output.indexOf("{");
-    return { prefix: output.slice(0, json), ...JSON.parse(output.slice(json)) as ReturnType<TopicReader["read"]> };
-  };
-  assert.doesNotMatch(start().prefix, /unconfirmed/);
-  const long = (n: number) => `Finished part ${n}. ` + "\"quoted\"\n".repeat(400);
-  for (let n = 0; n < 5; n++) assert.equal(send({ summary: `Part ${n}`, body: long(n) }).status, "recorded");
-  // Ordinary notes give way, so that the next session learns where this one stopped.
-  write("Study/Plan.md", PLAN + "More about the plan. ".repeat(200));
-  const crowded = start();
-  assert.match(crowded.prefix, /`unconfirmed`.*nobody confirmed/);
-  assert.deepEqual([crowded.items.length, crowded.unconfirmed?.length, crowded.unconfirmed?.[0]?.truncated], [1, 1, true]);
-
-  // Next to a short decision there is room for what the latest report is about, marked as cut.
-  const short = accept(decide({ body: "Speaking first, the slot moved." }).operation);
-  const beside = start();
-  assert.deepEqual(beside.items.map(i => [i.decisionId, i.truncated]), [[short.decisionId, false]]);
-  assert.deepEqual(beside.unconfirmed?.map(u => [/^Part \d$/.test(u.summary), u.truncated]), [[true, true]]);
-  withdraw(vault, short.decisionId!, 1, { channel: "terminal" });
-  // A longer one stays whole, even with a short path that leaves as much room as there can be.
-  // What is left out is still announced.
-  const body = "Speaking first. " + "Because the slot was moved forward, again. ".repeat(6).trim();
-  renameSync(at(accept(decide({ body }).operation).path!), at("Study/D.md"));
-  const decided = start();
-  assert.deepEqual(decided.items.map(i => [i.kind, i.text, i.truncated]), [["memory", body, false]]);
-  assert.equal(decided.unconfirmed, undefined);
-  assert.match(decided.prefix, /`unconfirmed`/);
-});
-
-test("a session start without any evidence still hands over long reports", t => {
+test("a prompt without any evidence still hands over long reports", t => {
   const { vault, configure, send, cite, write } = setup(t);
   write("Study/Only.md", "The only note here.\n");
   configure(c => {

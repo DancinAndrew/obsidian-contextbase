@@ -51,6 +51,7 @@ test("each rule is tighter in one direction and wider, with a reason, in the oth
     ["one more denied word", c => { c.saveDeny.push("rent"); }, /record what mentions "rent"/],
     ["one tool less", c => { c.tools = ["fetch"]; }, /tool "search"/],
     ["one profile less", c => { c.reading.profiles.splice(guest, 1); }, /Profile "guest" is new/],
+    ["a profile that may only read", c => { c.reading.profiles[desk].tools = ["search"]; }, /"default" may use the tool "fetch"/],
     ["one topic less for a profile", c => { c.reading.profiles[desk].topics = ["work"]; }, /"default" may also read the topic "music"/],
     ["a child instead of everything", c => { c.reading.profiles[desk].allow = ["Work"]; }, /"default" may also read every folder/],
     ["a child instead of a folder", c => { c.reading.profiles[guest].allow = ["Music/Live", "Set.md"]; }, /"guest" may also read "Music"/],

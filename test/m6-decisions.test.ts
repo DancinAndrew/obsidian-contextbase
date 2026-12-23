@@ -84,6 +84,20 @@ test("what the notes already say, or nearly say, is not recorded again", t => {
   assert.equal(send({ body: "because the examiner slot was moved forward", sources: [cite("Study/Log.md", 1)] }).status, "known");
 });
 
+test("a decision that changes in its summary alone is not taken for a repetition", t => {
+  const { send, accept, current } = setup(t);
+  const body = "The projector in the old room is broken.";
+  const { decisionId } = accept(send({ summary: "Room 101", body }).operation);
+  const replaces = { decisionId: decisionId!, revision: 1 };
+  assert.equal(send({ summary: "Room 101", body, replaces }).status, "known");
+  const other = send({ summary: "Room 202", body });
+  assert.deepEqual([other.status, other.similar?.map(s => s.decisionId)], ["similar", [decisionId]]);
+  // Even in the user's own words from a note: the decision in effect still says otherwise.
+  assert.equal(send({ summary: "Room 303", body: "practice speaking, on MONDAYS", replaces }).status, "waiting");
+  assert.equal(accept(send({ summary: "Room 202", body, replaces }).operation).status, "approved");
+  assert.deepEqual(current(), [[decisionId, 2]]);
+});
+
 test("of several approvals against the same revision, in separate processes, one succeeds", async t => {
   const { vault, send, accept, current, read } = setup(t);
   const { decisionId } = accept(send().operation);
