@@ -118,7 +118,7 @@ test("user scope keeps what was there, backs it up, and uninstall removes only i
   assert.deepEqual(settings.permissions.allow, ["Bash(git status)", "mcp__contextbase"]);
   assert.ok(existsSync(`${settingsFile}.before-contextbase`));
   assert.ok(existsSync(`${configFile}.before-contextbase`));
-  assert.ok(read(configFile).startsWith(originalConfig.trimEnd()));
+  assert.ok(read(configFile).includes(`\n${originalConfig.trimEnd()}\n`));
   assert.ok(!existsSync(join(vault, ".codex")), "user scope leaves the vault's own settings alone");
 
   applyAll(planUninstall(ctx));

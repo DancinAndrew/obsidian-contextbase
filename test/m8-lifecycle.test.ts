@@ -139,6 +139,55 @@ test("what an earlier version installed can be taken away by a later one, withou
   }
 });
 
+test("Codex is told to wait for the server, unless the user has said how long", t => {
+  const key = "mcp_optional_startup_grace_ms";
+  for (const scope of ["vault", "user"] as const) {
+    const { ctx, settings, put, all } = fixture(t, { scope, name: "vault" });
+    const mine = '# mine\nmodel = "x"\n\n[tui]\ntheme = "y"\n';
+    put(settings.codex, mine);
+    const before = all();
+    const plan = planInstall(ctx);
+    assert.match(told(plan), /Codex will wait up to 10 seconds/);
+    run(plan);
+    const text = read(settings.codex);
+    assert.ok(text.indexOf(key) < text.search(/^\[/m) && count(text, key) === 1, `before every table:\n${text}`);
+    assert.ok(text.includes(mine.trimEnd()));
+    assert.ok(!told(planInstall(ctx)).includes(settings.codex), "nothing left to do");
+    assert.ok(!doctor(ctx).join("\n").includes("waits only 1 second"));
+
+    // As an earlier version left it. The hooks stay as they are, so Codex keeps its trust in them.
+    const earlier = text.slice(text.indexOf("# mine"));
+    put(settings.codex, earlier);
+    assert.match(doctor(ctx).join("\n"), /^\? Codex waits only 1 second.*Run init again$/m);
+    const hooks = read(settings.hooks), update = planInstall(ctx);
+    assert.match(told(update), /^Update .*config\.toml\. Codex will wait/m);
+    assert.ok(!told(update).includes("hooks.json"));
+    run(update);
+    assert.equal(read(settings.codex), text);
+    assert.equal(read(settings.hooks), hooks);
+
+    // Even without the block, the line is ours to take away.
+    put(settings.codex, text.slice(0, text.indexOf("# >>>")));
+    run(planUninstall({ ...ctx, clients: ["codex"] }));
+    assert.equal(read(settings.codex), mine);
+    run(planUninstall(ctx));
+    assert.equal(all(), before);
+  }
+
+  const { ctx, settings, home, put } = fixture(t, { scope: "vault", name: "vault" });
+  for (const file of [settings.codex, join(home, ".codex/config.toml")]) {
+    put(file, `${key} = 2500\n`);
+    const plan = planInstall(ctx);
+    assert.doesNotMatch(told(plan), /will wait/);
+    run(plan);
+    assert.ok(!read(settings.codex).includes("10000"));
+    assert.ok(!doctor(ctx).join("\n").includes("waits only 1 second"));
+    run(planUninstall(ctx));
+    assert.equal(read(file), `${key} = 2500\n`, "the user's own value stays");
+    rmSync(file);
+  }
+});
+
 test("stopped after any step, init can be finished or taken back", t => {
   const own = '{ "theme": "dark", "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": "say done" }] }] } }\n';
   const prepare = () => {

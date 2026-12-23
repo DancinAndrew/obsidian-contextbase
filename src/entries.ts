@@ -27,6 +27,13 @@ const MARK_BEGIN = "# >>> obsidian-contextbase (managed by `contextbase init`; `
 const MARK_END = "# <<< obsidian-contextbase";
 const PROGRAM = /[\\/]cli\.[jt]s$/;
 
+// Codex starts its first turn after one second with the servers that have answered by then, says
+// nothing about the others, and leaves them out for that whole turn. A busy computer is enough for
+// that (assumption G66). After 10 seconds it gives a server up anyway. This is a setting of Codex, not
+// of one server, so in TOML it has to stand before the first table, away from the block.
+const WAIT = "mcp_optional_startup_grace_ms";
+const WAIT_LINE = `${WAIT} = 10000 # written by contextbase init, or a busy computer starts Codex without Contextbase`;
+
 const role = ({ profile }: Entry) => profile === undefined ? [] : ["--profile", profile];
 
 export function serverCommand(entry: Entry): string[] {
@@ -101,7 +108,11 @@ export function readCodexBlock(text: string): Entry | "changed" | undefined {
   return "changed";
 }
 
-export function withoutCodexBlock(text: string): string {
+// Whether these settings say how long Codex waits, whoever wrote it.
+export const setsWait = (text = "") => new RegExp(`^\\s*["']?${WAIT}["']?\\s*=`, "m").test(text);
+
+export function withoutCodexBlock(settings: string): string {
+  const text = settings.replace(new RegExp(`^${WAIT_LINE}\\n+`, "m"), "");
   const at = blockIn(text);
   if (!at) return text;
   const before = text.slice(0, at.start).trimEnd();
@@ -110,8 +121,11 @@ export function withoutCodexBlock(text: string): string {
   return joined ? `${joined}\n` : "";
 }
 
-export function withCodexBlock(text: string, entry: Entry): string {
-  return `${withoutCodexBlock(text).trimEnd()}\n\n${codexBlock(entry)}\n`.trimStart();
+// `waits`: the user has already said elsewhere how long Codex waits.
+export function withCodexBlock(text: string, entry: Entry, waits = false): string {
+  const rest = withoutCodexBlock(text);
+  const wait = waits || setsWait(rest) ? "" : `${WAIT_LINE}\n\n`;
+  return wait + `${rest.trimEnd()}\n\n${codexBlock(entry)}\n`.trimStart();
 }
 
 // A server of the same name that the user, or another tool, defined in TOML.

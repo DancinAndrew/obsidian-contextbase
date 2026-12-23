@@ -13,7 +13,7 @@ import { delimiter, dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { accessConfirmed, allowedTools, approvedConfig, contextbaseDir, ensureContextbaseDir, loadConfig, requirePersistentTools, severalRoles, toolsFor, type VaultConfig } from "./config.ts";
 import {
-  CLIENTS, codexBlock, EVENTS, hasUnmanagedServer, hookOf, readCodexBlock, readHook, readRegistration, SERVER, serverCommand, shellQuote,
+  CLIENTS, codexBlock, EVENTS, hasUnmanagedServer, hookOf, readCodexBlock, readHook, readRegistration, SERVER, serverCommand, setsWait, shellQuote,
   withCodexBlock, withoutCodexBlock, type Client, type Entry, type Hook,
 } from "./entries.ts";
 import { localIso } from "./memory.ts";
@@ -214,10 +214,14 @@ export function planInstall(ctx: InstallContext): Plan {
   if (clients.includes("codex")) {
     const entry = entries.codex;
     const text = readText(paths.codexConfig);
-    if (!isDeepStrictEqual(found.block, entry)) {
-      edit(found.block ? `Replace the MCP server in ${paths.codexConfig}${difference(found.block, entry)}`
-        : `Add the MCP server, with its tools approved, to ${paths.codexConfig}${roleText(entry)}`,
-      paths.codexConfig, text, withCodexBlock(text ?? "", entry), Boolean(found.block));
+    const own = ctx.scope === "vault" && setsWait(readText(paths.codexUserConfig));
+    const waits = own || setsWait(text);
+    if (!isDeepStrictEqual(found.block, entry) || !waits) {
+      const what = !found.block ? `Add the MCP server, with its tools approved, to ${paths.codexConfig}${roleText(entry)}`
+        : isDeepStrictEqual(found.block, entry) ? `Update ${paths.codexConfig}`
+        : `Replace the MCP server in ${paths.codexConfig}${difference(found.block, entry)}`;
+      edit(what + (waits ? "" : ". Codex will wait up to 10 seconds for MCP servers when it starts, not 1, so that a busy computer doesn't leave Contextbase out"),
+        paths.codexConfig, text, withCodexBlock(text ?? "", entry, own), Boolean(found.block));
     }
     if (!upToDate(found.hooks.codex, entry, "codex")) {
       edit(`${verb(found.hooks.codex)} to ${paths.codexHooks}${changed(found.hooks.codex, entry)}`,
@@ -326,8 +330,9 @@ export function planUninstall(ctx: InstallContext): Plan {
       edit(`Remove Contextbase's hooks and permission rule from ${paths.claudeSettings}`, paths.claudeSettings, jsonText(left), !Object.keys(left).length);
   }
   if (clients.includes("codex")) {
-    if (found.block) {
-      const left = withoutCodexBlock(readText(paths.codexConfig)!);
+    const text = readText(paths.codexConfig) ?? "";
+    const left = withoutCodexBlock(text);
+    if (left !== text) {
       edit(`Remove Contextbase's block from ${paths.codexConfig}`, paths.codexConfig, left, !left);
     }
     if (found.hooks.codex.length) {
@@ -475,6 +480,8 @@ export function doctor(ctx: InstallContext): string[] {
     const block = readCodexBlock(codex);
     if (block) entries.codex.push(block);
     report(`Codex MCP server in ${paths.codexConfig}`, block ? [block] : []);
+    if (block && ![codex, readText(paths.codexUserConfig)].some(setsWait))
+      lines.push("? Codex waits only 1 second for MCP servers, so on a busy computer it can start without Contextbase. Run init again");
   }
   report(`Codex hooks in ${paths.codexHooks}`, hooks("codex"));
   const trusted = (readText(paths.codexUserConfig) ?? "").includes(`[hooks.state."${paths.codexHooks}:session_start`);
