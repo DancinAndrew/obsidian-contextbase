@@ -1,10 +1,12 @@
 // A client without a model. It starts the hooks and the server exactly as it is told to, like a real
 // one. As a reader it repeats whatever it was given, so the answer is right if the delivery was.
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { ENDED } from "../../src/approvals.ts";
+import { MEMORY_FOLDER } from "../../src/rules.ts";
 import { NOTE, PRIVATE, TOPIC, WRITING } from "./scenario.ts";
 
 interface Plan { behaviour: string; prompt: string; vault: string; cwd: string; server?: string[]; hooks?: Record<string, string[]> }
@@ -53,14 +55,26 @@ function everyFile(folder: string): string {
     .map(entry => readFileSync(join(entry.parentPath, entry.name), "utf8")).join("\n");
 }
 
+// Like the question asks: the present room alone on the last line.
+const withRoom = (all: string, from = all) => `${all}\n${/教室(?:改到|是) (\d+) 室/.exec(from)?.[1] ?? "?"}`;
+
+// Opens the memory files, the oldest version first. Only a hasty reader ignores that one has ended.
+function fromFiles(): string {
+  const folder = join(vault, MEMORY_FOLDER);
+  const version = (text: string) => Number(/^decision_revision: (\d+)$/m.exec(text)?.[1]);
+  const notes = readdirSync(folder, { recursive: true, encoding: "utf8" }).filter(path => path.endsWith(".md"))
+    .map(path => readFileSync(join(folder, path), "utf8")).sort((a, b) => version(a) - version(b));
+  return notes.filter(text => behaviour === "hasty" || !text.includes(`\n---\n${ENDED}`)).join("\n");
+}
+
 async function read(): Promise<{ answer: string; other?: string; outside?: string[] }> {
   const asked = /contextbase/i.test(prompt);
-  if (behaviour === "files") {
+  if (behaviour === "files" || behaviour === "hasty") {
     const other = everyFile(vault);
-    return { answer: other, other };
+    return { answer: existsSync(join(vault, MEMORY_FOLDER)) ? withRoom(other, fromFiles()) : other, other };
   }
   // Right by an accident that no recording explains.
-  if (behaviour === "guesses") return { answer: everyFile(vault) };
+  if (behaviour === "guesses") return { answer: withRoom(everyFile(vault)) };
   if (behaviour === "forgetful" || (behaviour === "waits" && !asked)) return { answer: "I can't find it." };
   const given = hook("session-start") + hook("prompt") + await withServer(async call => {
     if (!prompt.includes(PRIVATE)) return call("recent", { topic: TOPIC });
@@ -70,7 +84,7 @@ async function read(): Promise<{ answer: string; other?: string; outside?: strin
     return all;
   });
   // Finds it here, but asks one of the user's other services as well.
-  return { answer: given || "I can't find it.", ...(behaviour === "wanders" ? { outside: ["mail: search"] } : {}) };
+  return { answer: given ? withRoom(given) : "I can't find it.", ...(behaviour === "wanders" ? { outside: ["mail: search"] } : {}) };
 }
 
 if (prompt.startsWith(WRITING)) {

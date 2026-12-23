@@ -329,10 +329,13 @@ test("ending a reconfirmed decision marks its note where it is now, and losing t
       const status = end(d);
       const after = d.text(where);
       assert.match(after, new RegExp(`^${name === "edited note" ? "decision_status" : "status"}: ${status}\\r?$`, "m"));
-      const added = /^(?:(?:decision_)?status: (?:superseded|withdrawn)|superseded_by: .*)\r?\n/gm;
+      // The text itself starts by saying so, set apart from what was approved.
+      const notice = ending === "replace" ? "Replaced by \\[\\[Agent Memory/[^\\]]+ Writing first\\]\\]\\." : "The user withdrew it\\.";
+      assert.match(after, new RegExp(`\\n---\\r?\\n> \\[!warning\\] No longer in effect\\. ${notice}\\r?\\n\\r?\\nSpeaking first`));
+      const added = /^(?:(?:decision_)?status: (?:superseded|withdrawn)|superseded_by: .*|> \[!warning\] .*\r?\n)\r?\n/gm;
       assert.equal(after.replace(added, ""), before);
       if (name === "edited note") assert.doesNotMatch(after, /[^\r]\n/);
-      assert.equal(after.match(added)!.length, ending === "replace" ? 2 : 1);
+      assert.equal(after.match(added)!.length, ending === "replace" ? 3 : 2);
       recover(d.vault);
       assert.equal(d.text(where), after);
       d.lose(3);
@@ -376,17 +379,28 @@ test("lost records are never repaired from a copy or from an older note", t => {
 });
 
 test("an edited current note is told apart from the notes of revisions it replaced", t => {
-  const { vault, look, edit, replace, accept, path, at, confirm, current, id } = decided(t);
-  edit("book a partner", "ask the teacher"); // so it is not marked when it is replaced
+  const { vault, look, edit, replace, accept, text, at, confirm, current, id } = decided(t);
+  edit("book a partner", "ask the teacher");
+  const mine = text();
   const second = accept(replace(1, "Swapped: the partner is away until February.")).path!;
+  // It would look as if it still held, so it is marked too. The user's own words stay.
+  const [notice] = /> \[!warning\] No longer in effect\. Replaced by .*\n\n/.exec(text())!;
+  assert.equal(text().replace(notice, "").replace(/^(?:status|superseded_by): .*\n/gm, ""), mine);
+  assert.doesNotMatch(text(second), /No longer in effect/);
+  const marked = text();
   assert.deepEqual([look().path, look().copies, look().note.changed], [second, undefined, false]);
   edit("until February", "until March", second);
   assert.equal(confirm().status, "approved");
   assert.deepEqual(current(), [[id, 3]]);
   edit("until March", "until May", second);
   assert.deepEqual([look().path, look().canReconfirm], [second, true]);
-  assert.ok(existsSync(at(path)));
   assert.equal(standings(vault)[0]!.revision, 3);
+  // Marked once, however many versions follow. One that claims to be newer is for the user to judge.
+  const newer = text(second).replace("decision_revision: 2", "decision_revision: 9");
+  writeFileSync(at("Study/Newer.md"), newer);
+  accept(replace(3, "Swapped back: the partner returned."));
+  assert.deepEqual([text(), text("Study/Newer.md")], [marked, newer]);
+  assert.match(text(second), /No longer in effect[\s\S]*until May/);
 });
 
 test("copies of approved wording go when no decision needs them, and nothing depends on them", t => {

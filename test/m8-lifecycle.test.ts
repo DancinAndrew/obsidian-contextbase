@@ -344,6 +344,9 @@ test("each client can have its own role, and an update keeps it", t => {
   const report = doctor(ctx).join("\n");
   assert.match(report, /✓ Codex has the role "limited" and may use: search, recent$/m);
   assert.match(report, /✓ Claude Code has the role "default" and may use: search, fetch, recent, propose$/m);
+  const shared = fixture(t, { rules: { ...TOPICS, reading: { ...TOPICS.reading!, profiles: TOPICS.reading!.profiles.slice(0, 1) } } });
+  run(planInstall(shared.ctx));
+  assert.match(doctor(shared.ctx).join("\n"), /✓ Codex may use: search, fetch, recent, propose$/m);
 
   // The hook as Codex runs it is bound to the role as well.
   const { command } = JSON.parse(read(settings.hooks)).hooks.SessionStart[0].hooks[0];

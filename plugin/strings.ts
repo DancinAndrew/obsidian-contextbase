@@ -43,7 +43,7 @@ const en = {
   heldFrom: (profiles: string) => `Not given to: ${profiles}.`,
   stillFor: (profiles: string) => `Still given to: ${profiles}.`,
   doubts: {
-    source: { what: "A note it relies on is gone, or outside what this profile can read.", help: "Bring the note back, change the rules, or withdraw it." },
+    source: { what: "A note it relies on is gone, or outside what agents can read.", help: "Bring the note back, change the rules, or withdraw it." },
     changed: { what: "A passage it relies on has changed.", help: "Compare the text. Then confirm it again or withdraw it." },
     expired: { what: "Its end date has passed.", help: "Withdraw it, or ask an agent to propose it again." },
     missing: { what: "The approved note was edited, moved out of reach or removed.", help: "Restore the approved text, or confirm the note as it is now." },
@@ -51,7 +51,7 @@ const en = {
     unrecorded: { what: "A note says it is an approved decision, but there is no approval on record.", help: "Delete the note, or ask an agent to propose it again." },
     damaged: { what: "The approval record is incomplete or damaged, so it is not certain what you approved.", help: "Ask an agent to propose it again." },
     unreadable: { what: "This profile can't read the approved note.", help: "If it should, let it read the folder Agent Memory." },
-    nowhere: { what: "No profile has its topic any more.", help: "Add the topic again in the settings, or withdraw it." },
+    nowhere: { what: "Agents no longer have its topic.", help: "Add the topic again in the settings, or withdraw it." },
   } satisfies Record<Doubt | Reason, { what: string; help: string }>,
 
   review: { decision: "Review decision", progress: "Review progress", fact: "Review fact" } satisfies Record<Type, string>,
@@ -144,6 +144,7 @@ const en = {
     saved: "Saved. Restart your agents so that they use the new rules.",
     readable: "What agents can read now",
     readableOlder: "What agents can read in the older mode",
+    inTopics: (topics: string) => `Topics: ${topics}`,
     profile: (id: string, topics: string) => `Profile “${id}”, topics: ${topics}`,
     notes,
     none: "No notes",
@@ -195,7 +196,7 @@ const en = {
     problems: {
       noTopic: () => "Add at least one topic.",
       topicName: () => "Give every topic a name of at most 128 characters.",
-      sameName: () => "Two topics have the same name. Another profile may already use that name.",
+      sameName: () => "Two topics have the same name. Topics that are only in the file count too.",
       emptyTopic: (topic: string) => `Choose at least one folder, tag or note for the topic “${topic}”.`,
       tag: (topic: string) => `A tag of the topic “${topic}” is not valid. Use letters, digits, - _ and / only.`,
       noPlace: () => "Tags are only looked for in the folders chosen here, and there are none. Add a folder, or look for tags in the whole vault.",
@@ -204,8 +205,8 @@ const en = {
     } satisfies Record<Problem, (topic: string) => string>,
     hidden: {
       profile: "Other profile", topic: "Topic of another profile", files: "Single notes", tagTrees: "Tags with their subtags",
-      properties: "Properties", exclude: "Excluded from this topic", deny: "Not for this profile",
-      delivery: "Agents get", tools: "Tools of this profile", saveDeny: "Words that keep text out of memory", memoryFolders: "More folders with agent notes",
+      properties: "Properties", exclude: "Excluded from this topic", deny: "Also excluded",
+      delivery: "Agents get", tools: "Tools", saveDeny: "Words that keep text out of memory", memoryFolders: "More folders with agent notes",
       idProperty: "Property that identifies a note", tokenizer: "Search method",
     } satisfies Record<Hidden, string>,
   },
@@ -246,7 +247,7 @@ const zhTW: Texts = {
   heldFrom: profiles => `拿不到的角色：${profiles}。`,
   stillFor: profiles => `仍拿得到的角色：${profiles}。`,
   doubts: {
-    source: { what: "它依據的筆記不見了，或不在這個角色的可讀範圍內。", help: "把筆記放回來、調整範圍，或撤回這則決定。" },
+    source: { what: "它依據的筆記不見了，或不在代理的可讀範圍內。", help: "把筆記放回來、調整範圍，或撤回這則決定。" },
     changed: { what: "它依據的段落改過了。", help: "比較前後文字，再重新確認或撤回。" },
     expired: { what: "已經過了有效期限。", help: "撤回它，或請代理重新提案。" },
     missing: { what: "核准過的筆記被改過、移到範圍外，或刪除了。", help: "還原核准時的文字，或確認現在的版本。" },
@@ -254,7 +255,7 @@ const zhTW: Texts = {
     unrecorded: { what: "有一則筆記自稱是已核准的決定，但沒有核准紀錄。", help: "刪除那則筆記，或請代理重新提案。" },
     damaged: { what: "核准紀錄不完整或已損壞，無法確定你核准過什麼。", help: "請代理重新提案。" },
     unreadable: { what: "這個角色讀不到核准過的筆記。", help: "如果它應該讀得到，請開放 Agent Memory 資料夾給它。" },
-    nowhere: { what: "已經沒有角色使用它的主題。", help: "在設定裡加回這個主題，或撤回這則決定。" },
+    nowhere: { what: "代理已經沒有這個主題可用。", help: "在設定裡加回這個主題，或撤回這則決定。" },
   },
 
   review: { decision: "審核決定", progress: "審核進度", fact: "審核事實" },
@@ -347,6 +348,7 @@ const zhTW: Texts = {
     saved: "已儲存。請重新啟動代理，讓新的範圍生效。",
     readable: "代理現在能讀什麼",
     readableOlder: "舊模式下代理能讀什麼",
+    inTopics: topics => `主題：${topics}`,
     profile: (id, topics) => `角色「${id}」，主題：${topics}`,
     notes: n => `${n} 則筆記`,
     none: "沒有筆記",
@@ -398,7 +400,7 @@ const zhTW: Texts = {
     problems: {
       noTopic: () => "請至少新增一個主題。",
       topicName: () => "每個主題都要有名稱，最多 128 個字元。",
-      sameName: () => "有兩個主題名稱相同，也可能是其他角色已經用了這個名稱。",
+      sameName: () => "有兩個主題名稱相同。只寫在設定檔裡的主題也算。",
       emptyTopic: topic => `請替主題「${topic}」選至少一個資料夾、標籤或筆記。`,
       tag: topic => `主題「${topic}」有標籤格式不對。只能用文字、數字、-、_ 和 /。`,
       noPlace: () => "標籤只會在這裡選的資料夾裡尋找，但你還沒有選資料夾。請加入資料夾，或開啟「在整個庫裡找標籤」。",
@@ -407,8 +409,8 @@ const zhTW: Texts = {
     },
     hidden: {
       profile: "其他角色", topic: "其他角色的主題", files: "個別筆記", tagTrees: "標籤與其子標籤",
-      properties: "屬性", exclude: "這個主題排除", deny: "這個角色不能讀",
-      delivery: "代理會拿到", tools: "這個角色能用的工具", saveDeny: "含有這些字詞就不記錄", memoryFolders: "其他放代理筆記的資料夾",
+      properties: "屬性", exclude: "這個主題排除", deny: "另外排除",
+      delivery: "代理會拿到", tools: "可用的工具", saveDeny: "含有這些字詞就不記錄", memoryFolders: "其他放代理筆記的資料夾",
       idProperty: "用來識別筆記的屬性", tokenizer: "搜尋方式",
     },
   },

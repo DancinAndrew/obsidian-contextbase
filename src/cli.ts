@@ -5,7 +5,7 @@
 import { parseArgs } from "node:util";
 import { UsageError, vaultOf, type Options } from "./args.ts";
 import { applyAccess, previewAccess } from "./access.ts";
-import { allowedTools, loadConfig, normalizeFolder, requirePersistentTools, saveConfig } from "./config.ts";
+import { allowedTools, loadConfig, normalizeFolder, requirePersistentTools, saveConfig, severalRoles } from "./config.ts";
 import { buildDigest } from "./digest.ts";
 import { formatHit } from "./format.ts";
 import { Store } from "./store.ts";
@@ -163,14 +163,14 @@ async function access(values: Options): Promise<number> {
   say("Vault:", vault, "Vault tools:", preview.tools.join(", "), "This process:", allowedTools(config).join(", "));
   if (config.saveDeny.length) say("Agents may not record what mentions:", JSON.stringify(config.saveDeny));
   if (config.reading) {
-    say("Host profiles and topics:", JSON.stringify(config.reading));
+    say("Topics and what agents may read:", JSON.stringify(config.reading));
     if (preview.tools.includes("propose")) {
       say("Agents may send decisions and facts. None takes effect until you approve it.");
       say("Agents may record progress without your approval. It is marked as unconfirmed and expires after", LIMITS.progressDays, "days.");
     }
-    say("All profiles, present and future Markdown. Global exclusions:", JSON.stringify(config.exclude));
+    say("Present and future Markdown. Excluded for every agent:", JSON.stringify(config.exclude));
     for (const { id, tools, files } of preview.profiles) {
-      say(JSON.stringify(id), "may use", (tools.join(", ") || "nothing") + ".", files.length, "files readable locally to evaluate topics. No bodies indexed.");
+      say(severalRoles(config) ? JSON.stringify(id) : "Agents", "may use", (tools.join(", ") || "nothing") + ".", files.length, "files readable locally to evaluate topics. No bodies indexed.");
       list(files);
     }
   } else {

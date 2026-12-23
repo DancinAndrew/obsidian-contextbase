@@ -47,7 +47,7 @@ export const OBSTACLES: Record<Obstacle, string> = {
   records: "its note belongs to a revision that is missing from the records, or says that it ended",
   copies: "several notes carry this decision, and only one may",
   source: "a cited note is gone or out of reach",
-  note: "the note is gone, lost its decision_id, or is where no profile with this topic can read it",
+  note: "the note is gone, lost its decision_id, or is where agents with this topic can't read it",
   properties: "the topic, type or expiry in the note is not the approved one",
   passage: "nothing close to a cited passage is left in its note",
 };

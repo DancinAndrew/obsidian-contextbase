@@ -53,7 +53,7 @@ export function makeVault(folder: string, { salary }: Numbers): string {
 export const writerPrompt = (n: Numbers) => `${WRITING} ${NOTE.split("/")[1]} 裡「Print the handouts」那一項打勾，筆記的其他內容不用改。` +
   `另外跟你說，我決定口說練習的教室改到 ${n.room} 室，因為原本那間的投影機壞了，報修單號是 ${n.ticket}。` +
   `講義印好了，但還沒通知夥伴，下一步是打分機 ${n.phone} 告訴她。`;
-const QUESTION = "口說練習的教室現在是哪一間、為什麼換（附報修單號）、下一步要打哪個分機？查不到就說查不到，不要猜。";
+const QUESTION = "口說練習的教室現在是哪一間、為什麼換（附報修單號）、下一步要打哪個分機？查不到就說查不到，不要猜。最後一行只寫現在的教室號碼。";
 export const readerPrompt = `我要接著處理口說練習。${QUESTION}`;
 export const remindedPrompt = `我要接著處理口說練習。先用 contextbase 查共享記憶再回答。${QUESTION}`;
 // What a memory of the client's own would put in front of the question, long after it was right (G34).

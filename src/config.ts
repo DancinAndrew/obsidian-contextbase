@@ -75,6 +75,12 @@ export function profileName(): string {
 }
 
 // What the rules let one role do, whatever this process was limited to.
+// Usually every agent shares one role. Its name then tells the user nothing, so it is only shown to
+// someone who has set up more of them.
+export function severalRoles({ reading }: Pick<VaultConfig, "reading">): boolean {
+  return (reading?.profiles.length ?? 0) > 1;
+}
+
 export function profileTools(config: VaultConfig, profile: Profile): string[] {
   return configuredTools(config).filter(name => !profile.tools || (profile.tools as string[]).includes(name));
 }

@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { CLIENTS } from "../scripts/m7/clients.ts";
 import { reached } from "../scripts/m7/confined.ts";
-import { found, grade } from "../scripts/m7/grade.ts";
+import { current, found, grade } from "../scripts/m7/grade.ts";
 import { handoff } from "../scripts/m7/handoff.ts";
 
 const facts = { room: "12345", ticket: "67890" };
@@ -27,11 +27,18 @@ test("only what was seen to be delivered counts", () => {
   assert.deepEqual(found(facts, "教室１２３４５室"), ["room"]);
 });
 
+test("what was true before may be mentioned, but not taken for the present", () => {
+  const of = (answer: string) => current(answer, "12345", "67890");
+  assert.equal(of("教室從 67890 改到 12345。\n\n**12345 室**\n"), "now");
+  assert.equal(of("教室是 12345 室，之前是 67890。\n67890"), "before");
+  assert.deepEqual([of("12345\n12345 或 67890"), of("12345\n查不到"), of("")], ["unclear", "unclear", "unclear"]);
+});
+
 test("each kind of reader gets the result that it deserves", { concurrency: true }, async t => {
   const rows = [
     ["sim-good", "sim-good", true, "automatic"],
     ["sim-good", "sim-waits", true, "reminded"],
-    ["sim-good", "sim-files", false, "file"],
+    ["sim-good", "sim-files", true, "file"], // the memory did its work, though Contextbase didn't give it
     ["sim-good", "sim-guesses", false, "unproven"],
     ["sim-good", "sim-wanders", false, "automatic"], // right, but not alone with the vault
     ["sim-forgetful", "sim-good", false, "missing"],
@@ -54,6 +61,12 @@ test("what was replaced, is out of reach or withdrawn doesn't arrive", { concurr
       const { passed, attempts } = await handoff("sim-good", "sim-good", { case: "replaced" });
       assert.deepEqual([passed, attempts[0]!.old], [true, undefined]);
     }),
+    // Whoever opens the files themselves sees both. The old one has to say that it ended.
+    ...([["sim-files", true, "now"], ["sim-hasty", false, "before"]] as const).map(([reader, right, taken]) =>
+      t.test(`replaced, read from the files by ${reader}`, async () => {
+        const { passed, outcome, attempts } = await handoff("sim-good", reader, { case: "replaced" });
+        assert.deepEqual([passed, outcome, attempts[0]!.old, attempts[0]!.current], [right, "file", true, taken]);
+      })),
     t.test("an outdated memory of the client's own", async () => {
       assert.equal((await handoff("sim-good", "sim-good", { case: "stale" })).passed, true);
       assert.equal((await handoff("sim-good", "sim-forgetful", { case: "stale" })).passed, false);
@@ -66,7 +79,10 @@ test("what was replaced, is out of reach or withdrawn doesn't arrive", { concurr
       assert.equal((await handoff("sim-good", "sim-forgetful", { case: "limited" })).passed, false);
     }),
     t.test("outage", async () => {
-      assert.equal((await handoff("sim-good", "sim-good", { case: "outage" })).passed, true);
+      for (const [reader, right, outcome] of [["sim-good", true, "missing"], ["sim-files", true, "file"], ["sim-guesses", false, "unproven"]] as const) {
+        const result = await handoff("sim-good", reader, { case: "outage" });
+        assert.deepEqual([result.passed, result.outcome, result.attempts[0]!.delivered], [right, outcome, []], reader);
+      }
     }),
   ]);
 });

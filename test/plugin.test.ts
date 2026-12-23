@@ -190,7 +190,7 @@ test("a form that can't work says why", () => {
 
 test("decisions are sorted by whether they count, without a second opinion", () => {
   const standing = (id: string, more: Partial<Standing>): Standing => ({ decisionId: id, state: "active", currentFor: [], doubts: [], ...more });
-  const { attention, effect } = sections([
+  const several = [
     standing("fine", { currentFor: ["default"], approvedAt: "2026-12-01T08:00:00+08:00" }),
     standing("partly", { currentFor: ["default"], approvedAt: "2026-12-02T08:00:00+08:00", doubts: [{ profile: "review", reason: "source" }] }),
     standing("beyond", { currentFor: ["default"], approvedAt: "2026-12-03T08:00:00+08:00", doubts: [{ profile: "review", reason: "missing" }] }),
@@ -199,11 +199,14 @@ test("decisions are sorted by whether they count, without a second opinion", () 
     standing("claimed", { state: "unrecorded", doubts: [{ profile: "default", reason: "unrecorded" }] }),
     standing("no topic", {}),
     standing("ended", { state: "withdrawn" }),
-  ]);
+  ];
+  const { attention, effect } = sections(several, true);
   assert.deepEqual(effect.map(s => s.decisionId), ["beyond", "partly", "fine"]);
   assert.deepEqual(attention.map(a => [a.standing.decisionId, ...a.why.map(w => [w.reason, ...w.profiles].join(" "))]), [
     ["held", "changed default review"], ["damaged", "damaged"], ["claimed", "unrecorded default"], ["no topic", "nowhere"], ["partly", "source review"], ["beyond", "unreadable review"],
   ]);
+  // Where all agents share one role, its name says nothing.
+  assert.deepEqual(sections(several, false).attention.flatMap(a => a.why.flatMap(w => w.profiles)), []);
 });
 
 test("a line comparison gives back both texts and folds what stayed", () => {
@@ -235,6 +238,15 @@ test("every outcome, reason and change has words in both languages", () => {
   assert.doesNotMatch(readFileSync(new URL("../plugin/strings.ts", import.meta.url), "utf8"), /—/);
   assert.equal(tell(languages.en, { status: "refused", reason: "why" }).detail, "why");
   assert.deepEqual(["zh-TW", "zh", "de", "en"].map(l => textsFor(l) === languages["zh-TW"]), [true, false, false, false]);
+});
+
+test("only a vault with several roles has words about them", () => {
+  const { heldFrom: _, stillFor: __, doubts, settings, ...rest } = languages["zh-TW"];
+  const { profile: ___, hidden, ...shown } = settings;
+  const all = (value: unknown): string => typeof value === "function" ? String(value) : typeof value === "object" && value ? Object.values(value).map(all).join("\n") : String(value);
+  const text = all([rest, shown, { ...doubts, unreadable: "" }, { ...hidden, profile: "", topic: "" }]);
+  assert.match(text, /代理/);
+  assert.doesNotMatch(text, /角色/);
 });
 
 test("the panel explains a vault that isn't ready instead of showing nothing", t => {
@@ -294,6 +306,9 @@ test("setting up: nothing is saved before the list of notes was shown, nor when 
   const saved = approvedConfig(vault);
   assert.deepEqual([saved.saveDeny, saved.reading], [["salary"], RULES.reading]);
   assert.match(app.notices.at(-1)!, /Saved/);
+  // All agents share one role here, so the user never hears of roles.
+  assert.match(el.text, /Topics: Studies/);
+  assert.doesNotMatch(el.text + app.panel.text, /profile|default/i);
 
   // Any edit takes the button away until the new list was shown.
   el.one("button", "Show what agents could read").click();

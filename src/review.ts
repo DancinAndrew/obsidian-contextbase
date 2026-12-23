@@ -6,7 +6,7 @@
 // may run anything as this user can also imitate a terminal or edit the records.
 import { UsageError, vaultOf, type Options } from "./args.ts";
 import { approve, recover, reject, standings, withdraw, type Standing } from "./approvals.ts";
-import { approvedConfig } from "./config.ts";
+import { approvedConfig, severalRoles } from "./config.ts";
 import { parseNote } from "./markdown.ts";
 import { previewProposal } from "./preview.ts";
 import { progress, proposals, type Outcome } from "./proposals.ts";
@@ -15,7 +15,7 @@ import { digest } from "./source.ts";
 import { confirmed, printable } from "./terminal.ts";
 
 const DOUBTS: Record<string, string> = {
-  source: "a cited note is gone or out of this profile's reach",
+  source: "a cited note is gone or out of reach",
   changed: "a cited passage changed",
   expired: "expired",
   missing: "the approved note was edited or removed",
@@ -83,12 +83,13 @@ function listProposals(vault: string): number {
 
 function listDecisions(vault: string): number {
   const list = standings(vault);
+  const several = severalRoles(approvedConfig(vault));
   const changes = amendments(vault, list.filter(d => d.state === "active" && d.doubts.length).map(d => d.decisionId));
   for (const d of list) {
     say(`${d.decisionId.slice(0, 12)}  ${d.state}${d.revision ? ` r${d.revision}` : ""}  ${d.topic ? `[${d.topic}] ` : ""}${flat(d.path)}`);
     if (d.summary) say(`    ${flat(d.summary)}`);
-    if (d.state === "active" || d.doubts.length) say(`    current for: ${d.currentFor.join(", ") || "nobody"}`);
-    for (const { profile, reason } of d.doubts) say(`    held back from ${profile}: ${DOUBTS[reason]}`);
+    if (d.state === "active" || d.doubts.length) say(`    current for: ${(several ? d.currentFor.join(", ") : d.currentFor.length && "every agent") || "nobody"}`);
+    for (const { profile, reason } of d.doubts) say(`    held back${several ? ` from ${profile}` : ""}: ${DOUBTS[reason]}`);
     for (const line of advice(d, changes.get(d.decisionId))) say(`    ${line}`);
   }
   if (!list.length) say("No decisions are recorded.");

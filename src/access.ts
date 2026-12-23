@@ -4,7 +4,7 @@
 // certainly tighter, has to be confirmed by a person: in a terminal, or in the plugin.
 import { existsSync, readFileSync } from "node:fs";
 import {
-  configuredTools, confirmAccess, confirmedConfig, loadConfig, localFile, parseConfig, profileTools, requirePersistentTools,
+  configuredTools, confirmAccess, confirmedConfig, loadConfig, localFile, parseConfig, profileTools, requirePersistentTools, severalRoles,
   saveConfig, TOOLS, type VaultConfig,
 } from "./config.ts";
 import { olderMemories, type OlderMemory } from "./older.ts";
@@ -74,7 +74,8 @@ function widenedPolicy(a: VaultConfig, from: ReadingPolicy, b: VaultConfig, to: 
   for (const profile of to.profiles) {
     const old = from.profiles.find(p => p.id === profile.id);
     const wider = old ? widenedProfile(a, old, b, profile, to.topics) : ["is new"];
-    reasons.push(...wider.map(what => `Profile ${quote(profile.id)} ${what}`));
+    const who = old && !severalRoles(a) && !severalRoles(b) ? "Agents" : `Profile ${quote(profile.id)}`;
+    reasons.push(...wider.map(what => `${who} ${what}`));
   }
   return reasons;
 }
@@ -110,7 +111,7 @@ function widenedProfile(a: VaultConfig, old: Profile, b: VaultConfig, profile: P
       .map(tool => `may use the tool ${quote(tool)}`),
   ];
   if (old.delivery === "references" && profile.delivery !== "references")
-    reasons.push("gets the text of notes, not only references to them");
+    reasons.push("may also read the text of notes, not only references to them");
   // Taking notes out of reach can bring others in. Notes that share a file name, an id or a
   // decision are all held back, until only one of them is left in reach.
   // For an id or a decision that is still tighter: the rules confirmed before had already picked

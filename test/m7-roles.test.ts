@@ -10,10 +10,12 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { previewAccess } from "../src/access.ts";
+import { approve } from "../src/approvals.ts";
 import { hookInput, hookOutput } from "../src/clients.ts";
 import { confirmAccess, saveConfig, toolsFor, type VaultConfig } from "../src/config.ts";
-import { proposals } from "../src/proposals.ts";
+import { proposals, propose } from "../src/proposals.ts";
 import { topicNamed } from "../src/reading-policy.ts";
+import { TopicScope } from "../src/scope.ts";
 import { digest } from "../src/source.ts";
 
 const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
@@ -157,6 +159,35 @@ test("a role is named once, and only where it means something", t => {
   assert.equal(run(["recent", "--topic", "money", "--profile", "limited"]).status, 1);
   assert.match(run(["access", "--profile", "limited"]).stderr, /no meaning/);
   assert.match(run(["access"]).stdout, /"limited" may use search, recent\. 1 files/);
+});
+
+test("where every agent shares one role, nothing the user reads names it", t => {
+  const { vault, run } = fixture(t);
+  const scope = new TopicScope(vault, "default");
+  const { operation } = propose(vault, scope, {
+    topic: "study", type: "decision", summary: "Speaking first", body: "The slot moved.",
+    sources: [{ path: "Study/Plan.md", revision: digest(PLAN), startLine: 2, endLine: 2 }],
+  }, "fixture");
+  scope.close();
+  approve(vault, operation!, { channel: "terminal" });
+  writeFileSync(join(vault, "Study/Plan.md"), "# Plan\nThe exam is in May.\n"); // so it is held back
+  assert.match(run(["decisions"]).stdout, /held back from default: a cited passage changed/);
+
+  const [shared] = RULES.reading!.profiles;
+  const alone: VaultConfig = { ...RULES, reading: { ...RULES.reading!, profiles: [{ ...shared!, allow: ["Study", "Agent Memory"] }] } };
+  saveConfig(vault, alone);
+  confirmAccess(vault);
+  const wider: VaultConfig = { ...alone, reading: { ...alone.reading!, profiles: [shared!] } };
+  assert.deepEqual(previewAccess(vault, wider).reasons, ["Agents may also read every folder"]);
+  const access = run(["access"]).stdout;
+  assert.match(access, /^Agents may use search, fetch, recent, propose\. 2 files/m);
+  const decisions = run(["decisions"]).stdout;
+  assert.match(decisions, /current for: nobody\n +held back: a cited passage changed/);
+  writeFileSync(join(vault, "Study/Plan.md"), PLAN);
+  const again = run(["decisions"]).stdout;
+  assert.match(again, /current for: every agent/);
+  // Except for the rules themselves, which are shown as they are in the file.
+  assert.doesNotMatch(access.replace(vault, "").replace(/^Topics and what agents may read:.*$/m, "") + decisions + again, /default|profile|role/i);
 });
 
 test("a role never gets a tool that the vault or its process doesn't allow", t => {

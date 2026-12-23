@@ -2,7 +2,7 @@
 // comes from src/. This file only sorts it into sections and compares lines of text.
 import { existsSync } from "node:fs";
 import { standings, type Standing } from "../src/approvals.ts";
-import { approvedConfig, loadConfig, localFile } from "../src/config.ts";
+import { approvedConfig, loadConfig, localFile, severalRoles } from "../src/config.ts";
 import { olderMemories, type OlderMemory } from "../src/older.ts";
 import type { Doubt } from "../src/projection.ts";
 import { progress, proposals, type Outcome, type Proposal } from "../src/proposals.ts";
@@ -14,7 +14,7 @@ export type Reason = "damaged" | "nowhere" | "unreadable";
 
 export interface Attention {
   standing: Standing;
-  why: Array<{ reason: Doubt | Reason; profiles: string[] }>;
+  why: Array<{ reason: Doubt | Reason; profiles: string[] }>; // none if every agent shares one
 }
 
 export interface Report { proposal: Proposal; days: number }
@@ -49,7 +49,7 @@ export function overview(vault: string, now = new Date()): Overview {
       waiting: proposals(vault),
       reports: progress(vault, now).map(({ proposal, expiresAt }) =>
         ({ proposal, days: Math.ceil((Date.parse(expiresAt) - now.getTime()) / 86_400_000) })),
-      ...sections(standings(vault)),
+      ...sections(standings(vault), severalRoles(loadConfig(vault))),
       older: olderMemories(vault, loadConfig(vault)),
     };
   } catch (error) {
@@ -58,9 +58,9 @@ export function overview(vault: string, now = new Date()): Overview {
 }
 
 // A decision that only some profiles get is in both lists: it counts, and it needs a look.
-export function sections(list: Standing[]): { attention: Attention[]; effect: Standing[] } {
+export function sections(list: Standing[], several: boolean): { attention: Attention[]; effect: Standing[] } {
   const attention = list.flatMap(standing => {
-    const why = reasons(standing);
+    const why = reasons(standing).map(w => several ? w : { ...w, profiles: [] });
     return why.length ? [{ standing, why }] : [];
   });
   const newest = (a: Standing, b: Standing) => Date.parse(b.approvedAt ?? "") - Date.parse(a.approvedAt ?? "") || 0;

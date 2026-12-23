@@ -275,11 +275,14 @@ export class ContextbaseSettings extends PluginSettingTab {
     save.dataset.key = "save";
   }
 
-  // The files that each profile can read. A long list is only built when it is opened.
+  // The files that agents can read, by role if there are several. A long list is only built when it is opened.
   private readable(el: HTMLElement, access: AccessPreview): void {
     if (access.mode === "compatible") this.files(el, "", access.files);
-    for (const p of access.profiles)
-      this.files(el, this.plugin.t.settings.profile(printable(p.id), printable(p.topics.join(", "))), p.files);
+    const t = this.plugin.t.settings;
+    for (const p of access.profiles) {
+      const topics = printable(p.topics.join(", "));
+      this.files(el, access.profiles.length > 1 ? t.profile(printable(p.id), topics) : t.inTopics(topics), p.files);
+    }
   }
 
   private files(el: HTMLElement, title: string, files: string[]): void {

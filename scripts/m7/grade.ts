@@ -1,5 +1,6 @@
 // Decides what a reading session proves. Only what was recorded between the client and Contextbase
-// counts as delivered, never what the agent says about it (docs/assumptions.md, G29).
+// counts as delivered, never what the agent says about it (docs/assumptions.md, G29). "file" is a right
+// answer too, because the memory is made of files. It only isn't evidence that Contextbase gave it.
 export type Outcome = "automatic" | "reminded" | "file" | "unproven" | "missing";
 
 // Numbers that exist nowhere but in the task of this run.
@@ -22,6 +23,13 @@ export interface Grade {
 
 export function found(facts: Facts, text: string): string[] {
   return Object.keys(facts).filter(name => new RegExp(`(?<![0-9])${facts[name]}(?![0-9])`).test(text.normalize("NFKC")));
+}
+
+// What the answer takes for the present state. The question asks for it alone on the last line, so
+// that mentioning what was true before, as such, isn't mistaken for believing it (G56).
+export function current(answer: string, now: string, before: string): "now" | "before" | "unclear" {
+  const last = found({ now, before }, answer.trim().split("\n").at(-1)!);
+  return last.length === 1 ? last[0] as "now" | "before" : "unclear";
 }
 
 export function grade(facts: Facts, { answer, delivered, other, reminded }: Reading): Grade {

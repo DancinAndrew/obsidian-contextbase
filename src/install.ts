@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, realpathSync, statSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { allowedTools, approvedConfig, contextbaseDir, ensureContextbaseDir, loadConfig, requirePersistentTools, toolsFor, type VaultConfig } from "./config.ts";
+import { allowedTools, approvedConfig, contextbaseDir, ensureContextbaseDir, loadConfig, requirePersistentTools, severalRoles, toolsFor, type VaultConfig } from "./config.ts";
 import {
   CLIENTS, codexBlock, EVENTS, hasUnmanagedServer, hookOf, readCodexBlock, readHook, readRegistration, SERVER, serverCommand, shellQuote,
   withCodexBlock, withoutCodexBlock, type Client, type Entry, type Hook,
@@ -483,7 +483,8 @@ export function doctor(ctx: InstallContext): string[] {
       const roles = [...new Set(own(entries[client]).map(({ profile }) => profile ?? "default"))];
       for (const role of roles) {
         const tools = toolsFor(config, role);
-        mark(tools.length > 0, tools.length ? `${NAMES[client]} has the role ${JSON.stringify(role)} and may use: ${tools.join(", ")}`
+        mark(tools.length > 0, tools.length
+          ? `${NAMES[client]} ${severalRoles(config) ? `has the role ${JSON.stringify(role)} and ` : ""}may use: ${tools.join(", ")}`
           : `${NAMES[client]} has the role ${JSON.stringify(role)}, which the rules don't have. It gets nothing`);
       }
       if (roles.length > 1) mark(false, `${NAMES[client]}'s entries name different roles. Run init again with --profile`);

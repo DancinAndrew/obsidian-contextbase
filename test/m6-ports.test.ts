@@ -92,7 +92,7 @@ test("one client proposes, only the user can approve, and then another client re
   assert.match(a.items[0].text, /river walk/);
   assert.deepEqual(a.items, b.items);
   assert.equal(JSON.parse((await call(writer, "propose", request)).text).inEffect, true);
-  assert.match(run("decisions").out, /active r1 .*\[trip\][\s\S]*current for: default/);
+  assert.match(run("decisions").out, /active r1 .*\[trip\][\s\S]*current for: every agent/);
   assert.equal(run("withdraw", a.items[0].decisionId).code, 1);
   assert.equal((await recent(reader)).items.length, 1);
 });

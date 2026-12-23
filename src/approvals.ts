@@ -114,13 +114,21 @@ export function noteSince(records: DecisionRecord[], n: number): number {
   return n;
 }
 
-// The user may have edited the note before confirming it again, so expect any front matter.
+// Properties are easy to miss: Obsidian can hide them, and an agent may open only a part of the file.
+// So the text itself starts by saying it too, whoever opens it and however they do.
+export const ENDED = "> [!warning] No longer in effect.";
+
+// The user may have edited the note, so expect any front matter. Nothing they wrote is changed.
 function markEnded(text: string, successor: ActiveRecord | undefined): string | undefined {
   const { data, bodyStart } = parseNote(text);
   if (!bodyStart) return;
   const lines = text.split("\n");
   const end = lines[0]!.endsWith("\r") ? "\r" : "";
   const status = Object.hasOwn(data, "status") ? "decision_status" : "status"; // never a second `status`
+  // The empty line keeps the text after it out of the callout.
+  lines.splice(bodyStart, 0, ...[
+    `${ENDED} ${successor ? `Replaced by [[${successor.path.replace(/\.md$/i, "")}]].` : "The user withdrew it."}`, "",
+  ].map(line => line + end));
   lines.splice(bodyStart - 1, 0, ...(successor
     ? [`${status}: superseded`, `superseded_by: ${quote(successor.path)}`] : [`${status}: withdrawn`]).map(line => line + end));
   return lines.join("\n");
@@ -132,20 +140,23 @@ export function ended({ properties }: DecisionNote): boolean {
 }
 
 // Shows a reader in Obsidian that a decision ended. It also changes the note's digest, so even if
-// the newest record is lost later, the older one no longer matches any note. Skips edited notes.
-function retire(root: string, record: ActiveRecord, successor: ActiveRecord | undefined, others: string[]): void {
-  for (const path of new Set([record.path, ...others])) {
+// the newest record is lost later, the older one no longer matches any note. An edited note is only
+// marked if it is one of `others`, because then it carries the decision's id and it has just ended.
+function retire(root: string, record: ActiveRecord, successor: ActiveRecord | undefined, others: DecisionNote[]): void {
+  const edited = others.filter(n => !ended(n) && Number(n.properties.decision_revision?.[0]) === record.revision);
+  for (const path of new Set([record.path, ...others.map(n => n.path)])) {
     const text = noteText(root, path);
-    const marked = text !== undefined && digest(text) === record.note ? markEnded(text, successor) : undefined;
+    const known = text !== undefined && (digest(text) === record.note || edited.some(n => n.path === path && n.text === text));
+    const marked = known ? markEnded(text, successor) : undefined;
     if (marked !== undefined) replaceNote(root, noteFile(root, path), marked);
   }
 }
 
 // Where the user moved or copied the notes of a decision, for marking them. What it is for has been
 // recorded already, so a vault that can't be read completely must not turn that into a failure.
-function elsewhere(root: string, id: string): string[] {
+function elsewhere(root: string, id: string): DecisionNote[] {
   try {
-    return (decisionNotes(root).get(id) ?? []).map(note => note.path);
+    return decisionNotes(root).get(id) ?? [];
   } catch {
     return [];
   }
@@ -177,7 +188,7 @@ export function keepCopies(root: string, texts: string[]): void {
 
 // Everything that follows from the records. Safe to repeat, and to run after an interruption.
 // Returns whether the current note is in place, and adds to `unused` what the decision left behind.
-function settle(root: string, id: string, head: Head, unused: string[], others: string[] = []): boolean {
+function settle(root: string, id: string, head: Head, unused: string[], others: DecisionNote[] = []): boolean {
   if (head.state === "conflict") return false;
   const current = head.state === "active" ? head.record : undefined;
   if (current && isStaged(root, current.note)) publishStaged(root, current.note, noteFile(root, current.path));

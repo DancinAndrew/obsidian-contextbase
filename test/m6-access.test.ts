@@ -57,7 +57,7 @@ test("each rule is tighter in one direction and wider, with a reason, in the oth
     ["a child instead of a folder", c => { c.reading.profiles[guest].allow = ["Music/Live", "Set.md"]; }, /"guest" may also read "Music"/],
     ["one more denied folder", c => { c.reading.profiles[desk].deny.push("Drafts"); }, /"default" may also read "Drafts"/],
     ["a parent denied instead of a folder", c => { c.reading.profiles[guest].deny = ["Music"]; }, /"guest" may also read "Music"/],
-    ["references only", c => { c.reading.profiles[desk].delivery = "references"; }, /"default" gets the text of notes/],
+    ["references only", c => { c.reading.profiles[desk].delivery = "references"; }, /"default" may also read the text of notes/],
     ["a child instead of a topic folder", c => { c.reading.topics[work].folders = ["Work/Now"]; }, /Topic "work" also picks notes in "Work"/],
     ["a file instead of its folder", c => { c.reading.topics[work].folders = []; c.reading.topics[work].files = ["Work/a.md"]; }, /notes in "Work"/],
     ["one property more to match", c => { c.reading.topics[work].properties.owner = "me"; }, /notes with "phase: proof" and "edition: 2026"/],

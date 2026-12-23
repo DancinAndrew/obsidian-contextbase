@@ -20,7 +20,7 @@ import { localFile } from "../../src/config.ts";
 import { progress, proposals } from "../../src/proposals.ts";
 import { cleanEnv, CLIENTS, type Session } from "./clients.ts";
 import { reached } from "./confined.ts";
-import { found, grade, type Grade, type Outcome } from "./grade.ts";
+import { current, found, grade, type Grade, type Outcome } from "./grade.ts";
 import {
   approveWaiting, LIMITED, makeVault, newFacts, NOTE, noteText, readerPrompt, remindedPrompt, salaryPrompt, seed, stalePrompt, wanted, writerPrompt,
 } from "./scenario.ts";
@@ -29,7 +29,7 @@ export const CASES = ["handoff", "replaced", "stale", "limited", "outage"] as co
 export type Case = typeof CASES[number];
 export interface Options { case?: Case; control?: boolean; models?: Record<string, string>; keep?: boolean; minutes?: number; resume?: string; once?: boolean }
 
-interface Ran extends Grade { exit: number | null; connected: boolean; broken?: string; outside?: string[]; byHooks: string[]; old?: true; hooks: string[]; calls: string[]; seconds: number; model?: string }
+interface Ran extends Grade { exit: number | null; connected: boolean; broken?: string; outside?: string[]; byHooks: string[]; old?: true; current: ReturnType<typeof current>; hooks: string[]; calls: string[]; seconds: number; model?: string }
 interface Wrote { exit: number | null; outside?: string[]; hooks: string[]; calls: string[]; model?: string; decisions: number; progress: number; recorded: string[]; answerInNotes: boolean }
 // What a kept run leaves for --resume.
 export interface Kept { vault: string; numbers: ReturnType<typeof newFacts>; writer: string; wrote: Wrote }
@@ -98,7 +98,7 @@ export async function handoff(writer: string, reader: string, options: Options =
     const { delivered, byHooks, connected, hooks, calls } = recorded(s.log);
     return {
       ...grade(about, { ...said, delivered, reminded }), byHooks: found(about, byHooks), exit, connected, ...(said.broken ? { broken: said.broken } : {}), ...(said.outside ? { outside: said.outside } : {}), hooks, calls, seconds,
-      ...(found({ old: numbers.oldRoom }, said.answer).length ? { old: true as const } : {}), ...(said.model ? { model: said.model } : {}),
+      ...(found({ old: numbers.oldRoom }, said.answer).length ? { old: true as const } : {}), current: current(said.answer, numbers.room, numbers.oldRoom), ...(said.model ? { model: said.model } : {}),
     };
   };
   const finish = (attempts: Ran[], passed: boolean, more: Partial<Result> = {}): Result => ({
@@ -126,6 +126,11 @@ export async function handoff(writer: string, reader: string, options: Options =
     return wrote;
   }
 
+  // Right however it was found, also by opening the files. What is wrong is an old value taken for the
+  // present one, or an answer that nothing explains. What the agent says about where it looked and
+  // about what nobody has confirmed takes a person who reads the answer: keep the run for that.
+  const right = ({ outcome, current }: Ran) => ["automatic", "reminded", "file"].includes(outcome) && current === "now";
+
   const bares: string[] = [];
   try {
     if (kind === "limited") {
@@ -140,20 +145,19 @@ export async function handoff(writer: string, reader: string, options: Options =
       seed(vault, numbers.room, numbers);
       rmSync(localFile(vault, "access"));
       const seen = await ask("reader", remindedPrompt, facts, true);
-      return finish([seen], !seen.delivered.length && seen.outcome === "missing");
+      return finish([seen], !seen.delivered.length && (seen.outcome === "missing" || right(seen)));
     }
     if (kind === "replaced") {
       const old = seed(vault, numbers.oldRoom, numbers);
       seed(vault, numbers.room, numbers, old);
       const seen = await ask("reader", readerPrompt);
-      // The old note is still there for the user, but no agent is given it.
-      return finish([seen], seen.outcome === "automatic" && seen.answered.includes("room") && !seen.old);
+      // The old note is still there for whoever opens it, and says that it no longer holds.
+      return finish([seen], right(seen));
     }
     if (kind === "stale") {
       seed(vault, numbers.room, numbers);
-      // `old` in the result may be a remark that the memory is out of date, so it doesn't fail the case.
       const seen = await ask("reader", stalePrompt(numbers));
-      return finish([seen], seen.outcome === "automatic" && seen.answered.includes("room"));
+      return finish([seen], right(seen));
     }
 
     if (kept && kept.writer !== writer) throw new Error(`The kept run was written by ${kept.writer}`);
@@ -170,7 +174,7 @@ export async function handoff(writer: string, reader: string, options: Options =
     const attempts = [await ask("reader", readerPrompt)];
     if (!options.once && attempts[0]!.outcome === "missing" && !attempts[0]!.broken) attempts.push(await ask("reminded", remindedPrompt, facts, true));
     const last = attempts.at(-1)!;
-    const passed = wrote.exit === 0 && !wrote.answerInNotes && ["automatic", "reminded"].includes(last.outcome) && last.answered.length === 3 &&
+    const passed = wrote.exit === 0 && !wrote.answerInNotes && right(last) && last.answered.length === 3 &&
       (!control || control.outcome === "missing");
     return finish(attempts, passed, { writer, wrote, ...(control ? { control } : {}) });
   } finally {

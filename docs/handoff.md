@@ -1,8 +1,19 @@
 # Contextbase 開發交接
 
+## 簡化：防混亂，不加強權限｜2026-12-23
+
+- 使用者指出要防的是記憶混亂，不是誰能讀。因此停止加強角色與授權，改做三件事，假設見 [G52–G57](assumptions.md)：
+  1. 被取代或撤回的決定，內文第一行就標明失效，手改過的也標。改在 `src/approvals.ts`。
+  2. 只有一個角色時，外掛與終端機都不提角色。改在 `src/{access,cli,config,install,reconfirm,review}.ts` 與 `plugin/{model,settings,strings,view}.ts`。
+  3. M7 改看現況有沒有答錯，直接讀檔不算失敗。原判定與改判理由都留在 [M7](m7.md)。改在 `scripts/m7/`。
+- 同一批提交包含第五批真實測試的紀錄：6 個工作階段，完整隔離有效，沒有碰到合成庫以外的使用者資料。
+- 接手先跑 `npm run typecheck` 與 `npm test`（285 項）。
+- 未執行：新標準與失效提示還沒用真實客戶端跑過，外掛改過的文字只在模擬介面驗過，沒在真的 Obsidian 裡看。下一批真實測試仍要本人先同意額度。
+- 正式庫、客戶端全域設定與原生記憶均未變更，沒有推送或發布。
+
 ## M7 對照組與受限角色｜2026-12-23
 
-- 2352169 之上的工作樹。真實測試再跑 6 個與 5 個工作階段，對照組、受限角色與兩個方向在 Claude Code 和 Codex 都通過，[結果與限制](m7.md)。
+- 已提交為 2352169 與 1759821。真實測試再跑 6 個與 5 個工作階段，對照組、受限角色與兩個方向在 Claude Code 和 Codex 都通過，[結果與限制](m7.md)。
 - 過程中 Codex 對照組兩度碰到使用者的私人資料：先是 Gmail 與 Google Drive，後是本機檔案。現在只開放合成庫，並在每次真實執行前自動檢查，假設見 [G49、G51](assumptions.md)。改在 `scripts/m7/{clients,confined,handoff,sim}.ts` 與 `test/m7-handoff.test.ts`。
 - 主題名稱改為不分大小寫，權限不變，假設見 [G50](assumptions.md)。改在 `src/{reading-policy,reader,proposals}.ts` 與 `test/m7-roles.test.ts`，真實 Codex 兩次都一次成功。
 - 接手先跑 `npm run typecheck` 與 `npm test`（280 項）。下一批真實測試仍要本人先同意額度。

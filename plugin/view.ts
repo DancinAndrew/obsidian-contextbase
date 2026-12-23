@@ -90,7 +90,8 @@ export class ContextbaseView extends ItemView {
     this.section("attention", state.attention.map(({ standing: s, why }) => ({
       key: s.decisionId, title: s.summary ?? s.path, meta: [s.topic ?? ""], cls: "is-attention",
       notes: [
-        s.currentFor.length ? t.join([t.heldFrom(list(why.flatMap(w => w.profiles))), t.stillFor(list(s.currentFor))]) : t.heldFromAll,
+        ...(!s.currentFor.length ? [t.heldFromAll] : why.some(w => w.profiles.length)
+          ? [t.join([t.heldFrom(list(why.flatMap(w => w.profiles))), t.stillFor(list(s.currentFor))])] : []),
         ...why.map(({ reason }) => t.join([t.doubts[reason].what, t.doubts[reason].help])),
       ],
       // Without an intact record there is nothing to confirm, restore or withdraw.

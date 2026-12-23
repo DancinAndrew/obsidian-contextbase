@@ -179,7 +179,7 @@ const antigravity: Adapter = {
 };
 
 // Programs without a model that behave in one known way each, to test the test (sim.ts).
-export const BEHAVIOURS = ["good", "forgetful", "waits", "files", "guesses", "wanders"] as const;
+export const BEHAVIOURS = ["good", "forgetful", "waits", "files", "hasty", "guesses", "wanders"] as const;
 const simulated = (behaviour: string): Adapter => ({
   real: false,
   confined: true,
