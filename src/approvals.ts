@@ -241,13 +241,18 @@ export function approve(vault: string, operation: string, { channel, now = new D
   const root = realpathSync.native(vault);
   recover(root);
   const vaultId = vaultKey(root);
-  for (const [id, head] of loadHeads(root, vaultId)) {
-    const earlier = recorded(root, head, id, operation);
-    // Still waiting after recover(): recorded, but something is in the way of its note.
-    if (earlier) return loadProposal(root, operation) === undefined ? earlier : { ...earlier, status: "incomplete" };
-  }
+  const already = (): Outcome | undefined => {
+    for (const [id, head] of loadHeads(root, vaultId)) {
+      const earlier = recorded(root, head, id, operation);
+      // Still waiting after recover(): recorded, but something is in the way of its note.
+      if (earlier) return loadProposal(root, operation) === undefined ? earlier : { ...earlier, status: "incomplete" };
+    }
+  };
+  const earlier = already();
+  if (earlier) return earlier;
   const p = readProposal(root, operation);
-  if (!p) return { status: "missing", operation, reason: "no such waiting proposal" };
+  // It is also gone if another process has just approved it.
+  if (!p) return already() ?? { status: "missing", operation, reason: "no such waiting proposal" };
   const reader = new TopicScope(root, p.profile);
   try {
     const view = reader.view(p.topic);
@@ -264,7 +269,8 @@ export function approve(vault: string, operation: string, { channel, now = new D
 
     const id = targetOf(p);
     const head = loadHead(root, vaultId, id);
-    if (!baseMatches(head, p)) return { status: "conflict", operation, reason: "the decision it replaces has changed" };
+    if (!baseMatches(head, p))
+      return recorded(root, head, id, operation) ?? { status: "conflict", operation, reason: "the decision it replaces has changed" };
     const previous = head?.state === "active" ? head : undefined;
     const revision = (previous?.record.revision ?? 0) + 1;
     const at = localIso(now);
@@ -307,14 +313,16 @@ export function withdraw(vault: string, id: string, revision: number, { channel,
   const operation = digest(JSON.stringify(["withdraw", vaultId, id, revision]));
   const head = loadHead(root, vaultId, id);
   if (!head) return { status: "missing", reason: "no such decision" };
-  if (head.state === "withdrawn" && head.record.operation === operation)
-    return { status: "withdrawn", decisionId: id, revision: head.record.revision };
+  const already = (head: Head | undefined): Outcome | undefined => head?.state === "withdrawn" && head.record.operation === operation
+    ? { status: "withdrawn", decisionId: id, revision: head.record.revision } : undefined;
+  const earlier = already(head);
+  if (earlier) return earlier;
   if (head.state !== "active" || head.record.revision !== revision)
     return { status: "conflict", decisionId: id, reason: "that is not the current revision" };
   const added = appendRecord(root, {
     format: 1, vaultId, decisionId: id, revision: revision + 1, previous: head.digest, operation, at: localIso(now), channel, state: "withdrawn",
   });
-  if (!added) return { status: "conflict", decisionId: id, reason: "another change was recorded first" };
+  if (!added) return already(loadHead(root, vaultId, id)) ?? { status: "conflict", decisionId: id, reason: "another change was recorded first" };
   followUp(root, vaultId, id, true);
   return { status: "withdrawn", decisionId: id, revision: revision + 1, path: head.record.path };
 }

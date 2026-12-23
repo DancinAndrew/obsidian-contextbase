@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import {
+import fs, {
   appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync,
 } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { confirmAccess, loadConfig, saveConfig } from "../src/config.ts";
@@ -10,7 +11,7 @@ import { reject, standings, withdraw } from "../src/approvals.ts";
 import { previewProposal } from "../src/preview.ts";
 import { progress, propose, proposals, type ProposeInput } from "../src/proposals.ts";
 import { digest, sourceRef } from "../src/source.ts";
-import { atOnce, PLAN, setup } from "./decision-vault.ts";
+import { atOnce, during, PLAN, setup } from "./decision-vault.ts";
 import { inTerminal, noTerminal } from "./terminal.ts";
 
 test("a proposal has no effect until the user approves it, whatever the agent or a file claims", t => {
@@ -116,6 +117,38 @@ test("of several approvals against the same revision, in separate processes, one
   for (const p of proposals(vault)) assert.equal(accept(p.operation).status, "conflict");
 });
 
+test("the same click twice at once is one click", async t => {
+  for (const place of ["/proposal", "Study/Plan.md"]) await t.test(`approving, ${place}`, t => {
+    const { send, accept, two } = setup(t);
+    const { id } = two();
+    const operation = send({ summary: "Listening first", body: "The partner is back.", replaces: { decisionId: id, revision: 2 } }).operation!;
+    const rival = () => assert.equal(accept(operation).status, "approved");
+    const { status, revision } = during(t, place === "/proposal" ? operation + ".json" : place, rival, () => accept(operation));
+    assert.deepEqual([status, revision], ["approved", 3]);
+  });
+  await t.test("withdrawing", t => {
+    const { vault, two } = setup(t);
+    const { id } = two();
+    const end = () => withdraw(vault, id, 2, { channel: "terminal" });
+    const link = fs.linkSync;
+    let met = false;
+    const mock = t.mock.method(fs, "linkSync", (from: string, to: string) => {
+      if (!met && to.endsWith("000003.json")) {
+        met = true;
+        assert.equal(end().status, "withdrawn");
+      }
+      link(from, to);
+    });
+    syncBuiltinESMExports();
+    try {
+      assert.deepEqual([end().status, met], ["withdrawn", true]);
+    } finally {
+      mock.mock.restore();
+      syncBuiltinESMExports();
+    }
+  });
+});
+
 test("withdrawing or losing the newest revision never brings back the one before it", async t => {
   const cases: Record<string, (d: ReturnType<ReturnType<typeof setup>["two"]>, vault: string) => void> = {
     "withdrawn": (d, vault) => assert.equal(withdraw(vault, d.id, 2, { channel: "terminal" }).status, "withdrawn"),
@@ -130,10 +163,10 @@ test("withdrawing or losing the newest revision never brings back the one before
     "newest record cut short": d => writeFileSync(join(d.folder, "000002.json"), readFileSync(join(d.folder, "000002.json"), "utf8").slice(0, 80)),
     "first record altered": d => appendFileSync(join(d.folder, "000001.json"), " "),
     "all records deleted": d => rmSync(dirname(d.folder), { recursive: true }),
-    "records from another vault": (d, vault) => {
+    "records from another vault": d => {
       for (const name of readdirSync(d.folder)) {
         const file = join(d.folder, name);
-        writeFileSync(file, readFileSync(file, "utf8").replace(/"vaultId": "[a-f0-9]+"/, `"vaultId": "${digest(vault)}"`));
+        writeFileSync(file, readFileSync(file, "utf8").replace(/"vaultId": "[a-f0-9]+"/, `"vaultId": "${digest("another vault")}"`));
       }
     },
   };

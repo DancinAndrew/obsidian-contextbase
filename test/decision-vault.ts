@@ -1,7 +1,8 @@
 // A small vault with a reading policy, and short names for what the agent and the user do in it.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import fs, { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { TestContext } from "node:test";
@@ -68,6 +69,30 @@ export function setup(t: TestContext, config: Partial<VaultConfig> = {}) {
     return { id: first.decisionId!, first: at(first.path!), second: at(second.path!), folder };
   }
   return { vault, at, write, using, cite, input, send, accept, read, current, two };
+}
+
+// Does `rival` at the moment that `work` first reads a file whose path ends like this. Separate
+// processes only meet there by chance, and on a fast computer hardly ever.
+export function during<T>(t: TestContext, path: string, rival: () => void, work: () => T): T {
+  let met = false;
+  const mocks = (["openSync", "readFileSync"] as const).map(name => {
+    const original = fs[name] as (...args: unknown[]) => unknown;
+    return t.mock.method(fs, name, (...args: unknown[]) => {
+      if (!met && typeof args[0] === "string" && args[0].endsWith(path)) {
+        met = true;
+        rival();
+      }
+      return original(...args);
+    });
+  });
+  syncBuiltinESMExports();
+  try {
+    return work();
+  } finally {
+    for (const mock of mocks) mock.mock.restore();
+    syncBuiltinESMExports();
+    assert.ok(met, `${path} was never read`);
+  }
 }
 
 // Approves proposals (by operation) and reconfirms decisions (by what was shown), each in its own

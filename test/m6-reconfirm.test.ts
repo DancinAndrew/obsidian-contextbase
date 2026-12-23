@@ -10,7 +10,7 @@ import { confirmAccess, loadConfig, saveConfig, type VaultConfig } from "../src/
 import { keep, kept } from "../src/ledger.ts";
 import { amendment, reconfirm, restore, shownOf } from "../src/reconfirm.ts";
 import { digest } from "../src/source.ts";
-import { atOnce, PLAN, setup } from "./decision-vault.ts";
+import { atOnce, during, PLAN, setup } from "./decision-vault.ts";
 import { inTerminal, noTerminal } from "./terminal.ts";
 
 const MONDAYS = "Practice speaking on Mondays.";
@@ -247,6 +247,37 @@ test("in separate processes, either the reconfirmation or one replacement wins",
   assert.ok(results.every(status => ["approved", "conflict"].includes(status)), results.join());
   assert.equal(records(), 2);
   assert.deepEqual(current(), [[id, 2]]);
+});
+
+test("whoever comes second is told what happened, wherever the two meet", async t => {
+  // While the rules are read again, while the notes are, and at the last moment.
+  for (const place of ["config.json", "Study/Plan.md", "Speaking before writing.md"]) {
+    await t.test(`the same confirmation, ${place}`, t => {
+      const { change, look, confirm, records } = decided(t);
+      change();
+      const shown = shownOf(look());
+      const rival = () => assert.equal(confirm(shown).status, "approved");
+      const { status, revision } = during(t, place, rival, () => confirm(shown));
+      assert.deepEqual([status, revision, records()], ["approved", 2, 2]);
+    });
+    await t.test(`a replacement, ${place}`, t => {
+      const { change, look, confirm, replace, accept, records } = decided(t);
+      change();
+      const shown = shownOf(look());
+      const operation = replace(1, "Swapped: the partner is away until February.");
+      const rival = () => assert.equal(accept(operation).status, "approved");
+      assert.equal(during(t, place, rival, () => confirm(shown)).status, "conflict");
+      assert.equal(records(), 2);
+    });
+  }
+  // Without a rival it is the user's own edit, and that has to be looked at again.
+  await t.test("an edit", t => {
+    const { change, look, confirm, write } = decided(t);
+    change();
+    const shown = shownOf(look());
+    const edit = () => write("Study/Plan.md", PLAN.replace(MONDAYS, FRIDAYS + " And later."));
+    assert.equal(during(t, "config.json", edit, () => confirm(shown)).status, "stale");
+  });
 });
 
 test("stopping right after the record leaves nothing that a later run doesn't finish, however often", t => {

@@ -12,6 +12,8 @@ export async function confirmed(code: string): Promise<boolean> {
     console.error("\nNothing was changed. A person has to confirm this in an interactive terminal.");
     return false;
   }
+  // Node prints its warnings a moment late, and Node 22 has one about SQLite. Not behind the question.
+  await new Promise(resolve => setImmediate(resolve));
   const prompt = createInterface({ input: process.stdin, output: process.stdout });
   try {
     if ((await prompt.question(`\nType ${code} to confirm: `)).trim() === code) return true;

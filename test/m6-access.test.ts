@@ -498,6 +498,17 @@ test("tightening needs --yes but no terminal, and cannot be used to forget what 
   assert.deepEqual(found(secret), []);
 });
 
+test("what Node prints late comes before the question, not after it", { skip: noTerminal }, t => {
+  const { vault } = scoped(t);
+  // As Node 22 does when a command first uses SQLite.
+  const late = "const write = process.stdout.write; process.stdout.write = function (...text) { process.stdout.write = write; process.emitWarning('late'); return write.apply(this, text); };";
+  let asked = "";
+  inTerminal(["access", "--vault", vault], {
+    answer: screen => { asked = screen; return ""; }, env: { NODE_OPTIONS: "--import=data:text/javascript," + encodeURIComponent(late).replaceAll("'", "%27") },
+  });
+  assert.match(asked, /Warning: late[\s\S]*\nType \w{6} to confirm: $/);
+});
+
 test("a person confirms in a terminal with the code of the rules on the screen", { skip: noTerminal }, t => {
   const { vault, rewrite, found } = scoped(t);
   const code = (screen: string) => /Type (\w{6}) to confirm: $/.exec(screen)?.[1] ?? "";

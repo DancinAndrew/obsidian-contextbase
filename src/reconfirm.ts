@@ -220,8 +220,19 @@ export function reconfirm(vault: string, shown: Shown, { channel, now = new Date
   if (head.state !== "active" || head.record.revision !== shown.revision)
     return { status: "conflict", decisionId, reason: "that is not the current revision" };
 
+  const beaten: Outcome = { status: "conflict", decisionId, reason: "another change was recorded first" };
   const { change, reached } = examined(root, [decisionId]).get(decisionId) ?? {};
-  if (!change || !reached || change.revision !== shown.revision) return { status: "conflict", decisionId, reason: "another change was recorded first" };
+  // Another process may record a revision while this one reads the notes, and then mark or place some
+  // of them. A record always comes before what it does to the notes. So if there is still none now,
+  // nothing that was read is halfway through such a change, and if there is one, only that counts.
+  const meanwhile = (): Outcome | undefined => {
+    const latest = loadHead(root, vaultId, decisionId);
+    if (latest?.state === "active" && latest.record.operation === operation) return outcome(latest.record.path);
+    if (latest?.state !== "active" || latest.record.revision !== shown.revision) return beaten;
+  };
+  const other = meanwhile();
+  if (other) return other;
+  if (!change || !reached) return beaten;
   // Where a passage is may differ, what it says may not.
   if (operation !== reconfirmationOf({ vaultId, ...shownOf(change), revision }))
     return { status: "stale", decisionId, reason: "it changed after it was shown, look at it again" };
@@ -241,10 +252,7 @@ export function reconfirm(vault: string, shown: Shown, { channel, now = new Date
   keepCopies(root, [text, ...passages.map(p => p.text)]);
   if (!appendRecord(root, record)) {
     dropCopies(root, vaultId, record);
-    // The same confirmation given twice at once is one confirmation.
-    const written = loadHead(root, vaultId, decisionId);
-    return written?.state === "active" && written.record.operation === operation ? outcome(written.record.path)
-      : { status: "conflict", decisionId, reason: "another change was recorded first" };
+    return meanwhile() ?? beaten; // the same confirmation given twice at once is one confirmation
   }
   followUp(root, vaultId, decisionId, false);
   return outcome(change.path);
