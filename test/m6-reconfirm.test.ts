@@ -363,6 +363,7 @@ test("ending a reconfirmed decision marks its note where it is now, and losing t
       // The text itself starts by saying so, set apart from what was approved.
       const notice = ending === "replace" ? "Replaced by \\[\\[Agent Memory/[^\\]]+ Writing first\\]\\]\\." : "The user withdrew it\\.";
       assert.match(after, new RegExp(`\\n---\\r?\\n> \\[!warning\\] No longer in effect\\. ${notice}\\r?\\n\\r?\\nSpeaking first`));
+      assert.match(after, /^---\r?\n(?:decision_)?status: /); // and it is the first of the properties
       const added = /^(?:(?:decision_)?status: (?:superseded|withdrawn)|superseded_by: .*|> \[!warning\] .*\r?\n)\r?\n/gm;
       assert.equal(after.replace(added, ""), before);
       if (name === "edited note") assert.doesNotMatch(after, /[^\r]\n/);

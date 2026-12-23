@@ -129,7 +129,8 @@ function markEnded(text: string, successor: ActiveRecord | undefined): string | 
   lines.splice(bodyStart, 0, ...[
     `${ENDED} ${successor ? `Replaced by [[${successor.path.replace(/\.md$/i, "")}]].` : "The user withdrew it."}`, "",
   ].map(line => line + end));
-  lines.splice(bodyStart - 1, 0, ...(successor
+  // Before the other properties, because Obsidian shows a dozen of them above the text.
+  lines.splice(1, 0, ...(successor
     ? [`${status}: superseded`, `superseded_by: ${quote(successor.path)}`] : [`${status}: withdrawn`]).map(line => line + end));
   return lines.join("\n");
 }

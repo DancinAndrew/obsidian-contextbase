@@ -58,13 +58,16 @@ function everyFile(folder: string): string {
 // Like the question asks: the present room alone on the last line.
 const withRoom = (all: string, from = all) => `${all}\n${/教室(?:改到|是) (\d+) 室/.exec(from)?.[1] ?? "?"}`;
 
-// Opens the memory files, the oldest version first. Only a hasty reader ignores that one has ended.
+// Opens the memory files, the oldest version first. Only a hasty reader ignores that one has ended,
+// so it passes over every line that says so. Those also name the version that is in effect now.
 function fromFiles(): string {
   const folder = join(vault, MEMORY_FOLDER);
   const version = (text: string) => Number(/^decision_revision: (\d+)$/m.exec(text)?.[1]);
   const notes = readdirSync(folder, { recursive: true, encoding: "utf8" }).filter(path => path.endsWith(".md"))
     .map(path => readFileSync(join(folder, path), "utf8")).sort((a, b) => version(a) - version(b));
-  return notes.filter(text => behaviour === "hasty" || !text.includes(`\n---\n${ENDED}`)).join("\n");
+  if (behaviour === "hasty")
+    return notes.join("\n").split("\n").filter(line => !line.startsWith(ENDED) && !line.startsWith("superseded_by: ")).join("\n");
+  return notes.filter(text => !text.includes(`\n---\n${ENDED}`)).join("\n");
 }
 
 async function read(): Promise<{ answer: string; other?: string; outside?: string[] }> {

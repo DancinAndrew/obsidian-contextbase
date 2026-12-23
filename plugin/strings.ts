@@ -22,7 +22,7 @@ const en = {
   noNote: "That note is not in the vault.",
 
   modes: {
-    unset: "Contextbase is not set up for this vault. Agents can't read anything here.",
+    unset: "Contextbase is not set up for this vault. Agents get nothing from it.",
     older: "This vault uses the older mode. Agents write memories directly, and nothing waits for your approval.",
     unconfirmed: "The rules for what agents can read are not confirmed. Agents get nothing until you confirm them.",
   },
@@ -140,7 +140,7 @@ const en = {
   } satisfies Record<Outcome["status"], string>,
 
   settings: {
-    confirmed: "These rules are confirmed. Agents can't read anything outside the notes listed here.",
+    confirmed: "These rules are confirmed. Contextbase gives agents only the notes listed here.",
     saved: "Saved. Restart your agents so that they use the new rules.",
     readable: "What agents can read now",
     readableOlder: "What agents can read in the older mode",
@@ -166,7 +166,7 @@ const en = {
     addNote: "Add note",
     limits: "Limits",
     exclude: "Excluded folders",
-    excludeHint: "Agents never read these, whatever a topic says.",
+    excludeHint: "Contextbase never gives these to agents, whatever a topic says. An agent that can open files itself still can.",
     everywhere: "Look for tags in the whole vault",
     everywhereHint: "Off: tags are only looked for in the folders chosen here. On: a note anywhere can be read once it has a tag of a topic.",
     propose: "Agents can send proposals",
@@ -177,7 +177,7 @@ const en = {
     checkHint: "Nothing is saved yet.",
     preview: "With these rules",
     change: {
-      first: "Agents can't read anything yet. Confirming these rules gives them access.",
+      first: "Agents get nothing yet. Confirming these rules changes that.",
       same: "Agents get the same access as before.",
       tighter: "Agents can read less than before, or do less.",
       wider: "Agents can read more than before, or do more:",
@@ -189,7 +189,7 @@ const en = {
     older: "Older memories that no agent gets",
     olderHint: "Agents saved these before you set up topics, without your approval. The notes stay in your vault, and the panel lists them.",
     allow: (n: number) => `Let agents read ${n === 1 ? "this 1 note" : `these ${n} notes`}`,
-    limit: (n: number) => n === 0 ? "Stop agents from reading any notes" : `Limit agents to ${n === 1 ? "this 1 note" : `these ${n} notes`}`,
+    limit: (n: number) => n === 0 ? "Give agents no notes" : `Limit agents to ${n === 1 ? "this 1 note" : `these ${n} notes`}`,
     save: "Save these rules",
     noChange: "These rules are saved and confirmed already.",
     changedOnDisk: "The rules file changed in the meantime, so nothing was saved. Check this new list first.",
@@ -226,9 +226,9 @@ const zhTW: Texts = {
   noNote: "庫裡找不到這則筆記。",
 
   modes: {
-    unset: "這個庫還沒有設定 Contextbase。代理目前讀不到任何內容。",
+    unset: "這個庫還沒有設定 Contextbase。代理目前拿不到任何內容。",
     older: "這個庫使用舊模式。代理會直接寫入記憶，不會等你核准。",
-    unconfirmed: "代理的可讀範圍還沒確認。確認之前，代理讀不到任何內容。",
+    unconfirmed: "代理的可讀範圍還沒確認。確認之前，代理拿不到任何內容。",
   },
   setUp: "選擇代理能讀什麼",
   reviewRules: "檢查範圍",
@@ -344,7 +344,7 @@ const zhTW: Texts = {
   },
 
   settings: {
-    confirmed: "範圍已確認。代理讀不到這份清單以外的筆記。",
+    confirmed: "範圍已確認。Contextbase 只會把這份清單裡的筆記給代理。",
     saved: "已儲存。請重新啟動代理，讓新的範圍生效。",
     readable: "代理現在能讀什麼",
     readableOlder: "舊模式下代理能讀什麼",
@@ -370,7 +370,7 @@ const zhTW: Texts = {
     addNote: "加入筆記",
     limits: "限制",
     exclude: "排除的資料夾",
-    excludeHint: "不論主題怎麼設定，代理都讀不到這些資料夾。",
+    excludeHint: "不論主題怎麼設定，Contextbase 都不會把這些資料夾給代理。能自己開檔案的代理仍然打得開。",
     everywhere: "在整個庫裡找標籤",
     everywhereHint: "關閉時，只在這裡選的資料夾裡找標籤。開啟後，任何位置的筆記只要有主題的標籤，就能被讀取。",
     propose: "代理可以送出提案",
@@ -381,7 +381,7 @@ const zhTW: Texts = {
     checkHint: "還沒有儲存任何內容。",
     preview: "套用這些規則之後",
     change: {
-      first: "代理目前讀不到任何內容。確認這些規則後才會開放。",
+      first: "代理目前拿不到任何內容。確認這些規則後才會提供。",
       same: "代理的權限和之前相同。",
       tighter: "代理能讀或能做的事會比之前少。",
       wider: "代理能讀或能做的事會比之前多：",
@@ -393,7 +393,7 @@ const zhTW: Texts = {
     older: "代理拿不到的舊記憶",
     olderHint: "這些是設定主題之前由代理直接存下的，沒有經過你核准。筆記都還在庫裡，面板會列出它們。",
     allow: n => `讓代理讀取這 ${n} 則筆記`,
-    limit: n => n === 0 ? "讓代理讀不到任何筆記" : `把代理限制在這 ${n} 則筆記`,
+    limit: n => n === 0 ? "不給代理任何筆記" : `把代理限制在這 ${n} 則筆記`,
     save: "儲存這些規則",
     noChange: "這些規則已經儲存並確認。",
     changedOnDisk: "設定檔剛剛有變動，所以沒有儲存。請先檢查這份新的清單。",
