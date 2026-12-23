@@ -271,6 +271,17 @@ test("the user can discard progress for good, or confirm it, and then it is a de
   assert.deepEqual([reports(), read({ kind: "memory" }).items], [[], []]);
 });
 
+test("whoever goes on with some work is listed before the one who stopped, whatever is asked", t => {
+  const { send, reports } = setup(t);
+  const setTime = clock(t);
+  const first = send({ summary: "Checked quotes 1 to 8 of the page, 9 is next", body: "Quotes of the page: 9 is next." }).operation!;
+  setTime(START + 60_000);
+  const second = send({ summary: "Quotes 9 to 13 done", body: "Go on with 14." }).operation!;
+  // The earlier report has more of these words.
+  for (const request of [{}, { kind: "memory" }, { tool: "search", query: "which quotes of the page are next" }] as const)
+    assert.deepEqual(reports(request), [second, first]);
+});
+
 test("search finds progress by its words, recent lists the newest, both within the limit and cleaned like notes", t => {
   const { send, reports, read, configure } = setup(t);
   const setTime = clock(t);
@@ -286,7 +297,9 @@ test("search finds progress by its words, recent lists the newest, both within t
   assert.deepEqual(reports(), all.slice(2).reverse());
   assert.deepEqual(reports({ limit: 2 }), all.slice(5).reverse());
   const query = { tool: "search", query: "alpha beta gamma" } as const;
-  assert.deepEqual(reports(query), [three, two, ...ones.reverse()]);
+  assert.deepEqual(reports(query), [...ones.reverse(), two, three]);
+  // The words decide which ones, the time only their order.
+  assert.deepEqual(reports({ ...query, limit: 2 }), [two, three]);
   assert.deepEqual(reports({ ...query, limit: 1, kind: "memory" }), [three]);
   assert.deepEqual(reports({ ...query, limit: 50 }).length, 5);
   assert.deepEqual(reports({ ...query, kind: "note" }), []);

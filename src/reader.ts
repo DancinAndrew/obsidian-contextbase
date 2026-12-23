@@ -252,12 +252,18 @@ export class TopicReader extends TopicScope {
       }
       ranked = ranked.filter(report => report.score).sort((a, b) => b.score - a.score); // equal scores stay newest first
     }
+    const chosen: ((typeof ranked)[number] & { cited: Note[] })[] = [];
+    for (const report of ranked) {
+      if (chosen.length >= Math.min(UNCONFIRMED.entries, req.limit ?? UNCONFIRMED.entries)) break;
+      const cited = backing(report.proposal, index, selection, governance, rules, memoryFolder(new Date(governance.now)));
+      if (cited) chosen.push({ ...report, cited });
+    }
+    // The words decide which reports are shown, but the time in what order: whoever goes on with some
+    // work reports again, and then what the earlier report calls the next step is out of date.
+    chosen.sort((a, b) => Date.parse(b.proposal.createdAt) - Date.parse(a.proposal.createdAt));
     const found: Unconfirmed[] = [];
     let room: number = UNCONFIRMED.text;
-    for (const { proposal: p, expiresAt, summary, text } of ranked) {
-      if (found.length >= Math.min(UNCONFIRMED.entries, req.limit ?? UNCONFIRMED.entries)) break;
-      const cited = backing(p, index, selection, governance, rules, memoryFolder(new Date(governance.now)));
-      if (!cited) continue;
+    for (const { proposal: p, expiresAt, summary, text, cited } of chosen) {
       found.push({
         operation: p.operation, summary, text: text.slice(0, room), proposedBy: p.proposedBy, recordedAt: p.createdAt, expiresAt,
         sources: [...new Set(cited)].map(citation), ...(text.length > room ? { truncated: true } : {}),
