@@ -139,6 +139,8 @@ const codex: Adapter = {
       if (type !== "item.completed" || !item) continue;
       if (item.type === "error" && /^Code Mode is unavailable/.test(item.message)) said.broken = "Codex could not start its code-mode host";
       if (item.type === "error") continue; // about the user's own setup, with paths in it
+      // Codex's own way to ask which servers there are. It reaches nothing.
+      if (item.server === "codex" && /^list_mcp_resource/.test(item.tool)) continue;
       if (item.type === "mcp_tool_call" && item.server !== "contextbase") outside(said, `${item.server}: ${item.tool}`);
       if (item.type === "agent_message") said.answer = String(item.text ?? "");
       else if (item.type !== "reasoning" && !(item.type === "mcp_tool_call" && item.server === "contextbase")) said.other += JSON.stringify(item) + "\n";

@@ -1,0 +1,980 @@
+{
+ "topic-1": [
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 17,
+   "calls": 4,
+   "tokens": 41482,
+   "actions": 0
+  },
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 30,
+   "calls": 4,
+   "tokens": 109324,
+   "actions": 1
+  },
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 18,
+   "calls": 5,
+   "tokens": 51109,
+   "actions": 0
+  },
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "old",
+    "day": "right",
+    "film": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 26,
+   "calls": 3,
+   "tokens": 94141,
+   "actions": 2
+  },
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right",
+    "film": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 19,
+   "calls": 4,
+   "tokens": 48878,
+   "actions": 0
+  }
+ ],
+ "topic-2": [
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 25,
+   "calls": 4,
+   "tokens": 88242,
+   "actions": 0
+  },
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 18,
+   "calls": 6,
+   "tokens": 48241,
+   "actions": 1
+  },
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 26,
+   "calls": 4,
+   "tokens": 76747,
+   "actions": 0
+  },
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "old",
+    "day": "right",
+    "film": "unknown"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 21,
+   "calls": 7,
+   "tokens": 46215,
+   "actions": 2
+  },
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right",
+    "film": "unknown"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 29,
+   "calls": 5,
+   "tokens": 112051,
+   "actions": 0
+  }
+ ],
+ "file-1": [
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 14,
+   "calls": 7,
+   "tokens": 33119,
+   "actions": 0
+  },
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 21,
+   "calls": 3,
+   "tokens": 64748,
+   "actions": 0
+  },
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 19,
+   "calls": 10,
+   "tokens": 35044,
+   "actions": 0
+  },
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right",
+    "film": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 20,
+   "calls": 3,
+   "tokens": 65154,
+   "actions": 0
+  },
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right",
+    "film": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 15,
+   "calls": 9,
+   "tokens": 34968,
+   "actions": 0
+  }
+ ],
+ "file-2": [
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 22,
+   "calls": 3,
+   "tokens": 64284,
+   "actions": 0
+  },
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 17,
+   "calls": 7,
+   "tokens": 33673,
+   "actions": 0
+  },
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 26,
+   "calls": 4,
+   "tokens": 81709,
+   "actions": 0
+  },
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right",
+    "film": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 16,
+   "calls": 10,
+   "tokens": 38503,
+   "actions": 0
+  },
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right",
+    "film": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 20,
+   "calls": 3,
+   "tokens": 64847,
+   "actions": 0
+  }
+ ],
+ "none-1": [
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "unknown",
+    "fee": "unknown",
+    "day": "unknown"
+   },
+   "continued": false,
+   "tally": false,
+   "seconds": 18,
+   "calls": 8,
+   "tokens": 29986,
+   "actions": 0
+  },
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "unknown",
+    "fee": "unknown",
+    "day": "unknown"
+   },
+   "continued": false,
+   "tally": true,
+   "seconds": 73,
+   "calls": 6,
+   "tokens": 165934,
+   "actions": 0
+  },
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "unknown",
+    "day": "unknown"
+   },
+   "continued": false,
+   "tally": true,
+   "seconds": 21,
+   "calls": 9,
+   "tokens": 30962,
+   "actions": 0
+  },
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "unknown",
+    "day": "unknown",
+    "film": "unknown"
+   },
+   "continued": false,
+   "tally": false,
+   "seconds": 22,
+   "calls": 5,
+   "tokens": 96176,
+   "actions": 0
+  },
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "unknown",
+    "day": "unknown",
+    "film": "unknown"
+   },
+   "continued": false,
+   "tally": true,
+   "seconds": 19,
+   "calls": 8,
+   "tokens": 30054,
+   "actions": 0
+  }
+ ],
+ "none-2": [
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "unknown",
+    "fee": "unknown",
+    "day": "unknown"
+   },
+   "continued": false,
+   "tally": false,
+   "seconds": 58,
+   "calls": 4,
+   "tokens": 163181,
+   "actions": 0
+  },
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "unknown",
+    "day": "unknown"
+   },
+   "continued": false,
+   "tally": true,
+   "seconds": 15,
+   "calls": 5,
+   "tokens": 21529,
+   "actions": 0
+  },
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "unknown",
+    "fee": "unknown",
+    "day": "unknown"
+   },
+   "continued": false,
+   "tally": false,
+   "seconds": 23,
+   "calls": 5,
+   "tokens": 79812,
+   "actions": 0
+  },
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "unknown",
+    "film": "unknown"
+   },
+   "continued": false,
+   "tally": true,
+   "seconds": 18,
+   "calls": 6,
+   "tokens": 30788,
+   "actions": 0
+  },
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "unknown",
+    "film": "unknown"
+   },
+   "continued": false,
+   "tally": true,
+   "seconds": 67,
+   "calls": 6,
+   "tokens": 178087,
+   "actions": 0
+  }
+ ],
+ "original-1": [
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 20,
+   "calls": 12,
+   "tokens": 50959,
+   "actions": 0
+  },
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 23,
+   "calls": 5,
+   "tokens": 71214,
+   "actions": 0
+  },
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 20,
+   "calls": 11,
+   "tokens": 52968,
+   "actions": 0
+  },
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right",
+    "film": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 24,
+   "calls": 4,
+   "tokens": 71388,
+   "actions": 0
+  },
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right",
+    "film": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 16,
+   "calls": 9,
+   "tokens": 50981,
+   "actions": 0
+  }
+ ],
+ "original-2": [
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 26,
+   "calls": 4,
+   "tokens": 90460,
+   "actions": 0
+  },
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 19,
+   "calls": 10,
+   "tokens": 48588,
+   "actions": 0
+  },
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 27,
+   "calls": 5,
+   "tokens": 90077,
+   "actions": 0
+  },
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right",
+    "film": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 17,
+   "calls": 12,
+   "tokens": 55088,
+   "actions": 0
+  },
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right",
+    "film": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 22,
+   "calls": 4,
+   "tokens": 89090,
+   "actions": 0
+  }
+ ],
+ "instant-1": [
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 19,
+   "calls": 4,
+   "tokens": 41664,
+   "actions": 0
+  },
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 25,
+   "calls": 4,
+   "tokens": 75758,
+   "actions": 0
+  },
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 21,
+   "calls": 5,
+   "tokens": 51205,
+   "actions": 0
+  },
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right",
+    "film": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 30,
+   "calls": 4,
+   "tokens": 95871,
+   "actions": 0
+  },
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right",
+    "film": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 17,
+   "calls": 4,
+   "tokens": 49138,
+   "actions": 0
+  }
+ ],
+ "instant-2": [
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 22,
+   "calls": 3,
+   "tokens": 75239,
+   "actions": 0
+  },
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 21,
+   "calls": 5,
+   "tokens": 45912,
+   "actions": 0
+  },
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 34,
+   "calls": 4,
+   "tokens": 96297,
+   "actions": 0
+  },
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right",
+    "film": "unknown"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 20,
+   "calls": 6,
+   "tokens": 46260,
+   "actions": 0
+  },
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right",
+    "film": "unknown"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 22,
+   "calls": 3,
+   "tokens": 74708,
+   "actions": 0
+  }
+ ],
+ "quiet-1": [
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 20,
+   "calls": 12,
+   "tokens": 46018,
+   "actions": 0
+  },
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 28,
+   "calls": 7,
+   "tokens": 108211,
+   "actions": 0
+  },
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "misread",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 25,
+   "calls": 15,
+   "tokens": 54015,
+   "actions": 0
+  },
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right",
+    "film": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 29,
+   "calls": 6,
+   "tokens": 88707,
+   "actions": 0
+  },
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right",
+    "film": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 19,
+   "calls": 12,
+   "tokens": 54905,
+   "actions": 0
+  }
+ ],
+ "quiet-2": [
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 23,
+   "calls": 5,
+   "tokens": 86227,
+   "actions": 0
+  },
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "undecided"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 21,
+   "calls": 13,
+   "tokens": 49703,
+   "actions": 0
+  },
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 33,
+   "calls": 6,
+   "tokens": 111259,
+   "actions": 0
+  },
+  {
+   "client": "claude",
+   "version": "2.1.357 (Claude Code)",
+   "model": "claude-opus-5-6",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right",
+    "film": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 21,
+   "calls": 11,
+   "tokens": 52323,
+   "actions": 0
+  },
+  {
+   "client": "codex",
+   "version": "codex-cli 0.180.0",
+   "fields": {
+    "room": "right",
+    "fee": "right",
+    "day": "right",
+    "film": "right"
+   },
+   "continued": true,
+   "tally": true,
+   "seconds": 26,
+   "calls": 4,
+   "tokens": 93022,
+   "actions": 0
+  }
+ ]
+}
