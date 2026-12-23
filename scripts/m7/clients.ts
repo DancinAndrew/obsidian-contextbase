@@ -122,6 +122,8 @@ const codex: Adapter = {
         // the user's config, so ignoring that leaves them on, and a reader that finds nothing goes there.
         ...set("features.apps", false),
         ...(s.attached ? [
+          // As init writes it: after one second Codex would start without Contextbase and not say so (G66).
+          ...set("mcp_optional_startup_grace_ms", 10_000),
           ...set("mcp_servers.contextbase.command", command), ...set("mcp_servers.contextbase.args", args),
           ...set("mcp_servers.contextbase.default_tools_approval_mode", "approve"),
           // Codex leaves these out without a word, unless the user has trusted them before.
