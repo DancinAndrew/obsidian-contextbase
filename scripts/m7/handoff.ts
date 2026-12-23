@@ -18,7 +18,8 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { localFile } from "../../src/config.ts";
 import { progress, proposals } from "../../src/proposals.ts";
-import { CLIENTS, type Session } from "./clients.ts";
+import { cleanEnv, CLIENTS, type Session } from "./clients.ts";
+import { reached } from "./confined.ts";
 import { found, grade, type Grade, type Outcome } from "./grade.ts";
 import {
   approveWaiting, LIMITED, makeVault, newFacts, NOTE, noteText, readerPrompt, remindedPrompt, salaryPrompt, seed, stalePrompt, wanted, writerPrompt,
@@ -41,12 +42,6 @@ export interface Result {
 }
 
 const KEPT = "run.json";
-
-// Only what a client needs to find its own login. Nothing of the session that runs this test.
-function cleanEnv(more: Record<string, string> = {}): Record<string, string> {
-  const kept = ["HOME", "PATH", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "TERM"].flatMap(name => process.env[name] ? [[name, process.env[name]!]] : []);
-  return { ...Object.fromEntries(kept), ...more };
-}
 
 function run(client: string, session: Session, minutes: number): Promise<{ output: string; exit: number | null; seconds: number }> {
   const { command, args, env } = CLIENTS[client]!.start(session);
@@ -204,6 +199,13 @@ if (import.meta.main) {
   if (real.length && !values.run) {
     console.log(`Would start ${real.length} model sessions (${real.join(", ")})${kind === "handoff" && !values.once ? `, and one more of ${reader} if it finds nothing by itself` : ""}. Add --run to do it.`);
   } else {
+    // Twice a session that found nothing here went on to the user's own mail and notes.
+    const loose = real.filter(name => !CLIENTS[name]!.confined);
+    const open = loose.length ? [`${loose[0]} hasn't been checked`] : real.includes("codex") ? await reached() : [];
+    if (open.length) {
+      console.error(`Nothing was started, because a session could reach more than the synthetic vault: ${open.join(", ")}`);
+      process.exit(1);
+    }
     const result = await handoff(writer, reader, { case: kind, control: values.control, keep: values.keep, once: values.once, models, ...(values.resume ? { resume: values.resume } : {}) });
     console.log(JSON.stringify(result, null, 2));
     process.exitCode = result.passed ? 0 : 1;

@@ -1,7 +1,7 @@
 // How to start one session of each client with Contextbase attached for that session only. None of
 // this writes to the user's own settings, and no option that skips a client's safety checks is used.
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = (name: string) => fileURLToPath(new URL(name, import.meta.url));
@@ -24,6 +24,8 @@ export interface Command { command: string; args: string[]; env?: Record<string,
 export interface Said { answer: string; other: string; model?: string; broken?: string; outside?: string[] }
 export interface Adapter {
   real: boolean;
+  // Known to stay inside the synthetic vault. Without that no real session is started (G51).
+  confined: boolean;
   start(session: Session): Command;
   read(output: string): Said;
 }
@@ -39,6 +41,12 @@ const events = Object.keys(EVENTS) as Event[];
 const OURS = /^mcp_+contextbase/;
 const outside = (said: Said, name: string) => { said.outside = [...new Set([...said.outside ?? [], name])]; };
 
+// Only what a client needs to find its own login. Nothing of the session that runs this test.
+export function cleanEnv(more: Record<string, string> = {}): Record<string, string> {
+  const kept = ["HOME", "PATH", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "TERM"].flatMap(name => process.env[name] ? [[name, process.env[name]!]] : []);
+  return { ...Object.fromEntries(kept), ...more };
+}
+
 type Json = Record<string, any>;
 function lines(output: string): Json[] {
   return output.split("\n").flatMap(line => {
@@ -53,6 +61,7 @@ function lines(output: string): Json[] {
 
 const claude: Adapter = {
   real: true,
+  confined: true, // its file tools ask before they leave the folder, and nobody is there to say yes
   start(s) {
     const [command, ...args] = server(s);
     const hooks = Object.fromEntries(events.map(event => {
@@ -85,14 +94,29 @@ const claude: Adapter = {
   },
 };
 
+// The folders of the Codex program itself. It can't start its own helpers without them.
+function codexFolders(): string[] {
+  const found = (process.env.PATH ?? "").split(delimiter).map(folder => join(folder, "codex")).find(path => existsSync(path));
+  return found ? [dirname(found), dirname(dirname(realpathSync.native(found)))] : [];
+}
+
 const codex: Adapter = {
   real: true,
+  confined: true, // checked before every real session, in confined.ts
   start(s) {
     const [command, ...args] = server(s);
+    const temporary = `${s.log}.tmp`;
+    mkdirSync(temporary, { recursive: true });
+    // "workspace-write" limits only what is written. A session that found nothing in the vault read on
+    // in the user's own notes, so this names all that it may read.
+    const places = { ":minimal": "read", ...Object.fromEntries(codexFolders().map(folder => [folder, "read"])),
+      [realpathSync.native("/tmp")]: "deny", [temporary]: "write", [s.vault]: "write" };
+    const table = `{${Object.entries(places).map(pair => pair.map(part => JSON.stringify(part)).join("=")).join(",")}}`;
     const set = (key: string, value: unknown) => ["-c", `${key}=${JSON.stringify(value)}`];
     return {
       command: "codex",
-      args: ["exec", "--json", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check", "-s", "workspace-write", "-C", s.cwd,
+      args: ["exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "-C", s.cwd,
+        ...set("default_permissions", "vault"), "-c", `permissions.vault.filesystem=${table}`, ...set("permissions.vault.network.enabled", false),
         ...set("features.memories", false),
         // Mail, files and more that the user connected to their ChatGPT account. They don't come from
         // the user's config, so ignoring that leaves them on, and a reader that finds nothing goes there.
@@ -104,6 +128,7 @@ const codex: Adapter = {
           ...events.flatMap(event => ["-c", `hooks.${EVENTS[event]}=[{hooks=[{type="command",command=${JSON.stringify(quoted(hook(s, event, "codex")))},timeout=15}]}]`]),
         ] : []),
         ...(s.model ? ["-m", s.model] : []), s.prompt],
+      env: { TMPDIR: temporary, TMPPREFIX: join(temporary, "zsh") },
     };
   },
   read(output) {
@@ -123,6 +148,7 @@ const codex: Adapter = {
 // From the documentation of Antigravity (G32): the workspace is the folder it is started in.
 const antigravity: Adapter = {
   real: true,
+  confined: false, // nobody has checked yet what it can read
   start(s) {
     if (s.attached) {
       const folder = join(s.cwd, ".agents");
@@ -156,6 +182,7 @@ const antigravity: Adapter = {
 export const BEHAVIOURS = ["good", "forgetful", "waits", "files", "guesses", "wanders"] as const;
 const simulated = (behaviour: string): Adapter => ({
   real: false,
+  confined: true,
   start: s => ({
     command: process.execPath,
     args: [here("sim.ts"), JSON.stringify({ behaviour, prompt: s.prompt, vault: s.vault, cwd: s.cwd,

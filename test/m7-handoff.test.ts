@@ -3,11 +3,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { CLIENTS } from "../scripts/m7/clients.ts";
+import { reached } from "../scripts/m7/confined.ts";
 import { found, grade } from "../scripts/m7/grade.ts";
 import { handoff } from "../scripts/m7/handoff.ts";
 
@@ -79,6 +80,15 @@ test("with --once no more sessions run than were announced", async () => {
   assert.match(said("--once", "--resume", "kept"), /Would start 2 model sessions \(claude, claude\)\. Add/);
 });
 
+test("no real session starts without knowing what it can reach", async () => {
+  // A client that never asks its model has tried nothing. That isn't the same as reaching nothing.
+  await assert.rejects(reached({ start: () => ({ command: process.execPath, args: ["-e", "0"] }) }), /so nothing is known/);
+  const { status, stdout, stderr } = spawnSync(process.execPath,
+    [fileURLToPath(new URL("../scripts/m7/handoff.ts", import.meta.url)), "antigravity", "antigravity", "--case", "stale", "--run"], { encoding: "utf8" });
+  assert.deepEqual([status, stdout], [1, ""]);
+  assert.match(stderr, /Nothing was started.*antigravity hasn't been checked/);
+});
+
 test("a finished writer can be read again, and only by naming it", async t => {
   const first = await handoff("sim-good", "sim-files", { keep: true });
   const { vault } = JSON.parse(readFileSync(join(first.raw!, "run.json"), "utf8")) as { vault: string };
@@ -99,7 +109,12 @@ test("real clients are started for one session, without skipping their safety ch
       assert.ok(args.includes("the question"), name);
       if (name !== "antigravity") assert.equal(line.includes("limited"), attached, name);
       // The user's own mail and files stay out of it, above all when there is nothing else to find.
-      if (name === "codex") assert.ok(args.includes("features.apps=false"));
+      if (name === "codex") {
+        assert.ok(args.includes("features.apps=false") && args.includes("--ignore-rules") && args.includes('default_permissions="vault"'));
+        const places = args.find(arg => arg.startsWith("permissions.vault.filesystem="))!;
+        assert.ok(places.includes(`${JSON.stringify(cwd)}="write"`) && places.includes(`${JSON.stringify(realpathSync.native("/tmp"))}="deny"`));
+        assert.ok(!places.includes(`${JSON.stringify(homedir())}=`));
+      }
       if (name === "claude") assert.ok(args.includes("--strict-mcp-config"));
       if (!attached) assert.doesNotMatch(line, /tap\.mjs|cli\.ts/, name);
     }

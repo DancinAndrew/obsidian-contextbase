@@ -2,10 +2,10 @@
 
 ## M7 對照組與受限角色｜2026-12-23
 
-- 5e8856a 之上的工作樹。真實測試再跑 6 個工作階段，對照組與受限角色在 Claude Code 和 Codex 都通過，[結果與限制](m7.md)。
-- 過程中 Codex 對照組搜尋了使用者的 Gmail 與 Google Drive。測試工具已關掉這些服務，並會列出任何外部呼叫，假設見 [G49](assumptions.md)。改在 `scripts/m7/{clients,handoff,sim}.ts` 與 `test/m7-handoff.test.ts`。
-- 主題名稱改為不分大小寫，權限不變，假設見 [G50](assumptions.md)。改在 `src/{reading-policy,reader,proposals}.ts` 與 `test/m7-roles.test.ts`，還沒有用真實 Codex 重跑。
-- 接手先跑 `npm run typecheck` 與 `npm test`（279 項）。下一批真實測試仍要本人先同意額度。
+- 2352169 之上的工作樹。真實測試再跑 6 個與 5 個工作階段，對照組、受限角色與兩個方向在 Claude Code 和 Codex 都通過，[結果與限制](m7.md)。
+- 過程中 Codex 對照組兩度碰到使用者的私人資料：先是 Gmail 與 Google Drive，後是本機檔案。現在只開放合成庫，並在每次真實執行前自動檢查，假設見 [G49、G51](assumptions.md)。改在 `scripts/m7/{clients,confined,handoff,sim}.ts` 與 `test/m7-handoff.test.ts`。
+- 主題名稱改為不分大小寫，權限不變，假設見 [G50](assumptions.md)。改在 `src/{reading-policy,reader,proposals}.ts` 與 `test/m7-roles.test.ts`，真實 Codex 兩次都一次成功。
+- 接手先跑 `npm run typecheck` 與 `npm test`（280 項）。下一批真實測試仍要本人先同意額度。
 
 ## M8 安裝、更新與移除｜2026-12-23
 

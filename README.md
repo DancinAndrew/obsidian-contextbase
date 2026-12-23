@@ -238,7 +238,7 @@ Check the output for any unverified Claude registration left in place. For a mig
 - [x] M4 [Research and design](docs/m4.md) for shared project memory across Codex, Claude Code, Antigravity and Muse
 - [x] M5 [Scope queries and verify sources before retrieval](docs/m5.md) (isolated tests)
 - [ ] M6 [Decision review and version checks](docs/m6.md) (isolated tests done), then the Obsidian desktop plugin
-- [ ] M7 Test real cross-client handoffs, with separate evidence for each direction and capability ([roles and test tool](docs/m7.md) done. Claude Code and Codex handed over to each other in both directions, found nothing without Contextbase, and got nothing outside a restricted role. One recorded handoff each way, Antigravity not run)
+- [ ] M7 Test real cross-client handoffs, with separate evidence for each direction and capability ([roles and test tool](docs/m7.md) done. Claude Code and Codex handed over to each other in both directions, found nothing without Contextbase, and got nothing outside a restricted role. Two recorded handoffs each way, Antigravity not run)
 - [x] M8 [Install, update, disable and remove](docs/m8.md) (isolated tests on macOS)
 - [ ] M9 Evaluate community submission and production adoption separately
 
