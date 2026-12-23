@@ -1,10 +1,12 @@
 // The test of milestone 7 itself, with clients that have no model and behave in one known way each.
 // It has to tell a real handoff from a lucky one before it is worth running with real clients.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { CLIENTS } from "../scripts/m7/clients.ts";
 import { found, grade } from "../scripts/m7/grade.ts";
 import { handoff } from "../scripts/m7/handoff.ts";
@@ -30,6 +32,7 @@ test("each kind of reader gets the result that it deserves", { concurrency: true
     ["sim-good", "sim-waits", true, "reminded"],
     ["sim-good", "sim-files", false, "file"],
     ["sim-good", "sim-guesses", false, "unproven"],
+    ["sim-good", "sim-wanders", false, "automatic"], // right, but not alone with the vault
     ["sim-forgetful", "sim-good", false, "missing"],
   ] as const;
   await Promise.all(rows.map(([writer, reader, passed, outcome]) => t.test(`${writer} to ${reader}`, async () => {
@@ -67,6 +70,15 @@ test("what was replaced, is out of reach or withdrawn doesn't arrive", { concurr
   ]);
 });
 
+test("with --once no more sessions run than were announced", async () => {
+  const { attempts, passed, outcome } = await handoff("sim-good", "sim-waits", { once: true });
+  assert.deepEqual([attempts.length, passed, outcome], [1, false, "missing"]);
+  const said = (...more: string[]) => spawnSync(process.execPath,
+    [fileURLToPath(new URL("../scripts/m7/handoff.ts", import.meta.url)), "codex", "claude", "--control", ...more], { encoding: "utf8" }).stdout;
+  assert.match(said(), /Would start 3 model sessions .* and one more of claude/);
+  assert.match(said("--once", "--resume", "kept"), /Would start 2 model sessions \(claude, claude\)\. Add/);
+});
+
 test("a finished writer can be read again, and only by naming it", async t => {
   const first = await handoff("sim-good", "sim-files", { keep: true });
   const { vault } = JSON.parse(readFileSync(join(first.raw!, "run.json"), "utf8")) as { vault: string };
@@ -86,6 +98,9 @@ test("real clients are started for one session, without skipping their safety ch
       assert.doesNotMatch(line, /dangerously|bypass|--trust|yolo/i, name);
       assert.ok(args.includes("the question"), name);
       if (name !== "antigravity") assert.equal(line.includes("limited"), attached, name);
+      // The user's own mail and files stay out of it, above all when there is nothing else to find.
+      if (name === "codex") assert.ok(args.includes("features.apps=false"));
+      if (name === "claude") assert.ok(args.includes("--strict-mcp-config"));
       if (!attached) assert.doesNotMatch(line, /tap\.mjs|cli\.ts/, name);
     }
   }
@@ -95,18 +110,23 @@ test("the events of real clients are read as answers and as the client's own rea
   const events = (...list: object[]) => ["not an event", ...list.map(e => JSON.stringify(e))].join("\n");
   const claude = CLIENTS.claude!.read(events(
     { type: "system", subtype: "init", model: "m" },
-    { type: "assistant", message: { content: [{ type: "tool_use", id: "1", name: "mcp__contextbase__recent" }, { type: "tool_use", id: "2", name: "Read" }] } },
+    { type: "assistant", message: { content: [{ type: "tool_use", id: "1", name: "mcp__contextbase__recent" }, { type: "tool_use", id: "2", name: "Read" }, { type: "tool_use", id: "3", name: "mcp__mail__search" }] } },
     { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "1", content: "ours" }, { type: "tool_result", tool_use_id: "2", content: "theirs" }] } },
     { type: "result", result: "answer" }));
   const codex = CLIENTS.codex!.read(events(
     { type: "item.completed", item: { type: "mcp_tool_call", server: "contextbase", result: "ours" } },
     { type: "item.completed", item: { type: "command_execution", aggregated_output: "theirs" } },
+    { type: "item.completed", item: { type: "mcp_tool_call", server: "mail", tool: "search", result: "private" } },
+    { type: "item.completed", item: { type: "mcp_tool_call", server: "mail", tool: "search", result: "private" } },
     { type: "item.completed", item: { type: "agent_message", text: "answer" } }));
   const antigravity = CLIENTS.antigravity!.read(events(
     { event: "init", init: { model: "m" } },
     { event: "step_update", step_update: { step_type: "tool", tool_name: "mcp_contextbase_recent", tool_info: "ours" } },
     { event: "step_update", step_update: { step_type: "tool", tool_name: "view_file", tool_info: "theirs" } },
+    { event: "step_update", step_update: { step_type: "tool", tool_name: "mcp_mail_search", tool_info: "private" } },
     { event: "result", result: { status: "SUCCESS", response: "answer" } }));
+  // Which other services were asked, once each and without what they gave.
+  assert.deepEqual([claude.outside, codex.outside, antigravity.outside], [["mcp__mail__search"], ["mail: search"], ["mcp_mail_search"]]);
   // A client that can't use its own tools has not looked, so this is no result about the handoff.
   const message = "Code Mode is unavailable because failed to spawn code-mode host /somewhere/private";
   const broken = CLIENTS.codex!.read(events({ type: "item.completed", item: { type: "error", message } }));

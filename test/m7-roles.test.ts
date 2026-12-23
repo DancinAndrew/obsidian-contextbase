@@ -12,6 +12,8 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { previewAccess } from "../src/access.ts";
 import { hookInput, hookOutput } from "../src/clients.ts";
 import { confirmAccess, saveConfig, toolsFor, type VaultConfig } from "../src/config.ts";
+import { proposals } from "../src/proposals.ts";
+import { topicNamed } from "../src/reading-policy.ts";
 import { digest } from "../src/source.ts";
 
 const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
@@ -93,9 +95,40 @@ test("a wrong topic is answered with the ones that the role may use, and nothing
   const other = await ask("money");
   assert.deepEqual([other.status, other.items, other.topics], ["denied", [], ["study"]]);
   assert.deepEqual(await ask("nothing"), other);
+  assert.deepEqual(await ask("Money"), other); // nor that it only has the case wrong
   const report = { type: "progress", summary: "Partner booked", body: "Next: pick a room.", sources: [{ path: "Study/Plan.md", revision: digest(PLAN), startLine: 2, endLine: 2 }] };
-  const { text, isError } = await work("propose", { ...report, topic: "Study" });
+  const { text, isError } = await work("propose", { ...report, topic: "Studies" });
   assert.deepEqual([isError, JSON.parse(text).reason], [true, 'topic not available. Use one of: "study", "money"']);
+});
+
+test("a topic is found whatever its case, and kept under its own name", async t => {
+  const { vault, connect, run } = fixture(t);
+  const work = await connect();
+  const ask = async (tool: string, args: object) => {
+    const { checkedAt: _, ...rest } = JSON.parse((await work(tool, args)).text);
+    return rest;
+  };
+  for (const [tool, args] of [["recent", {}], ["search", { query: "exam" }], ["fetch", { path: "Study/Plan.md" }]] as const) {
+    const usual = await ask(tool, { ...args, topic: "study" });
+    assert.deepEqual([usual.status, usual.topic, usual.items.length], ["ok", "study", 1], tool);
+    assert.deepEqual(await ask(tool, { ...args, topic: "Study" }), usual, tool);
+  }
+  assert.match(run(["recent", "--topic", "STUDY"]).stdout, /March/);
+
+  const decision = {
+    type: "decision", summary: "Study with a partner", body: "It is easier to keep going.",
+    sources: [{ path: "Study/Plan.md", revision: digest(PLAN), startLine: 2, endLine: 2 }],
+  };
+  const first = await ask("propose", { ...decision, topic: "Study" });
+  assert.equal(first.status, "waiting");
+  assert.equal((await ask("propose", { ...decision, topic: "study" })).operation, first.operation);
+  assert.deepEqual(proposals(vault).map(p => p.topic), ["study"]);
+});
+
+test("a name that could be two topics is not guessed", () => {
+  const names = ["Work", "work", "caf\u00e9", "study", "study"];
+  assert.deepEqual(["Work", "work", "WORK", "Cafe\u0301", "Study", "stud", ""].map(name => topicNamed(names, name)),
+    ["Work", "work", undefined, "caf\u00e9", "study", undefined, undefined]);
 });
 
 test("hooks run as the role that their command names", t => {

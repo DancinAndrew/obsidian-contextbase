@@ -20,7 +20,8 @@ export interface Session {
 }
 export interface Command { command: string; args: string[]; env?: Record<string, string> }
 // `broken`: the client itself couldn't use any tool, so its answer says nothing about a handoff.
-export interface Said { answer: string; other: string; model?: string; broken?: string }
+// `outside`: other services that it called, by name only. What they gave may be the user's own.
+export interface Said { answer: string; other: string; model?: string; broken?: string; outside?: string[] }
 export interface Adapter {
   real: boolean;
   start(session: Session): Command;
@@ -34,6 +35,9 @@ const server = (s: Session) => tapped(s, "mcp", "serve");
 const hook = (s: Session, event: Event, client: string) => tapped(s, event, "hook", event, "--client", client);
 const quoted = (args: string[]) => args.map(arg => `'${arg.replaceAll("'", `'\\''`)}'`).join(" ");
 const events = Object.keys(EVENTS) as Event[];
+
+const OURS = /^mcp_+contextbase/;
+const outside = (said: Said, name: string) => { said.outside = [...new Set([...said.outside ?? [], name])]; };
 
 type Json = Record<string, any>;
 function lines(output: string): Json[] {
@@ -72,7 +76,8 @@ const claude: Adapter = {
       if (event.type === "system" && event.subtype === "init") said.model = event.model;
       if (event.type === "result") said.answer = String(event.result ?? "");
       for (const part of Array.isArray(event.message?.content) ? event.message.content : []) {
-        if (part.type === "tool_use" && String(part.name).startsWith("mcp__contextbase")) ours.add(part.id);
+        if (part.type === "tool_use" && OURS.test(part.name)) ours.add(part.id);
+        else if (part.type === "tool_use" && /^mcp_/.test(part.name)) outside(said, part.name);
         if (part.type === "tool_result" && !ours.has(part.tool_use_id)) said.other += JSON.stringify(part.content) + "\n";
       }
     }
@@ -89,6 +94,9 @@ const codex: Adapter = {
       command: "codex",
       args: ["exec", "--json", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check", "-s", "workspace-write", "-C", s.cwd,
         ...set("features.memories", false),
+        // Mail, files and more that the user connected to their ChatGPT account. They don't come from
+        // the user's config, so ignoring that leaves them on, and a reader that finds nothing goes there.
+        ...set("features.apps", false),
         ...(s.attached ? [
           ...set("mcp_servers.contextbase.command", command), ...set("mcp_servers.contextbase.args", args),
           ...set("mcp_servers.contextbase.default_tools_approval_mode", "approve"),
@@ -104,6 +112,7 @@ const codex: Adapter = {
       if (type !== "item.completed" || !item) continue;
       if (item.type === "error" && /^Code Mode is unavailable/.test(item.message)) said.broken = "Codex could not start its code-mode host";
       if (item.type === "error") continue; // about the user's own setup, with paths in it
+      if (item.type === "mcp_tool_call" && item.server !== "contextbase") outside(said, `${item.server}: ${item.tool}`);
       if (item.type === "agent_message") said.answer = String(item.text ?? "");
       else if (item.type !== "reasoning" && !(item.type === "mcp_tool_call" && item.server === "contextbase")) said.other += JSON.stringify(item) + "\n";
     }
@@ -135,14 +144,16 @@ const antigravity: Adapter = {
       if (event.event === "init") said.model = event.init?.model;
       if (event.event === "result") said.answer = String(event.result?.response ?? "");
       const step = event.step_update;
-      if (step?.step_type === "tool" && !JSON.stringify([step.tool_name, step.tool_info]).includes("contextbase")) said.other += JSON.stringify(step) + "\n";
+      if (step?.step_type !== "tool" || JSON.stringify([step.tool_name, step.tool_info]).includes("contextbase")) continue;
+      if (/^mcp/.test(step.tool_name)) outside(said, step.tool_name);
+      said.other += JSON.stringify(step) + "\n";
     }
     return said;
   },
 };
 
 // Programs without a model that behave in one known way each, to test the test (sim.ts).
-export const BEHAVIOURS = ["good", "forgetful", "waits", "files", "guesses"] as const;
+export const BEHAVIOURS = ["good", "forgetful", "waits", "files", "guesses", "wanders"] as const;
 const simulated = (behaviour: string): Adapter => ({
   real: false,
   start: s => ({

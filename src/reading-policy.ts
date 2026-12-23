@@ -39,6 +39,16 @@ export type ReadingPolicy = z.infer<typeof readingSchema>;
 export type Topic = ReadingPolicy["topics"][number];
 export type Profile = ReadingPolicy["profiles"][number];
 
+const folded = (s: string) => s.normalize("NFC").toLowerCase();
+
+// Which of these topics an agent means. It often copies the name from a folder, so the case may differ,
+// but a name that could be two of them is neither. Pass only the names that this agent may know.
+export function topicNamed(names: string[], wanted: string): string | undefined {
+  if (names.includes(wanted)) return wanted;
+  const hits = new Set(names.filter(name => folded(name) === folded(wanted)));
+  return hits.size === 1 ? [...hits][0] : undefined;
+}
+
 export function under(file: string, root: string): boolean {
   return root === "." || file === root || file.startsWith(root + "/");
 }
@@ -48,11 +58,10 @@ export function matchesPath(file: string, roots: string[] = []): boolean {
 }
 
 export function matchesTopic(topic: Topic, file: string, signals: NoteSignals): boolean {
-  const key = (s: string) => s.normalize("NFC").toLowerCase();
   const properties = Object.entries(topic.properties ?? {});
   return matchesPath(file, topic.folders)
     || !!topic.files?.some(p => p.normalize("NFC") === file.normalize("NFC"))
-    || !!topic.tags?.some(t => signals.tags.some(tag => key(tag) === key(t.replace(/^#/, ""))))
-    || !!topic.tagTrees?.some(t => signals.tags.some(tag => under(key(tag), key(t.replace(/^#/, "")))))
+    || !!topic.tags?.some(t => signals.tags.some(tag => folded(tag) === folded(t.replace(/^#/, ""))))
+    || !!topic.tagTrees?.some(t => signals.tags.some(tag => under(folded(tag), folded(t.replace(/^#/, "")))))
     || (properties.length > 0 && properties.every(([k, v]) => signals.properties[k]?.includes(v)));
 }

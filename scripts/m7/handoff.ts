@@ -9,7 +9,8 @@
 // the reader twice. --control adds a session to compare with: without Contextbase, where nothing may be
 // found, or for "limited" as the role that may read it, where it must be. --model <writer or reader>=<name> chooses a model.
 // --keep leaves the vault and the recordings in the temporary folder. --resume <raw folder of such a run>
-// asks only the reader again, so that a finished writer isn't paid for twice.
+// asks only the reader again, so that a finished writer isn't paid for twice. --once never adds the
+// session that is told to look, so that no more sessions run than were announced.
 import { spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,10 +26,10 @@ import {
 
 export const CASES = ["handoff", "replaced", "stale", "limited", "outage"] as const;
 export type Case = typeof CASES[number];
-export interface Options { case?: Case; control?: boolean; models?: Record<string, string>; keep?: boolean; minutes?: number; resume?: string }
+export interface Options { case?: Case; control?: boolean; models?: Record<string, string>; keep?: boolean; minutes?: number; resume?: string; once?: boolean }
 
-interface Ran extends Grade { exit: number | null; connected: boolean; broken?: string; byHooks: string[]; old?: true; hooks: string[]; calls: string[]; seconds: number; model?: string }
-interface Wrote { exit: number | null; hooks: string[]; calls: string[]; model?: string; decisions: number; progress: number; recorded: string[]; answerInNotes: boolean }
+interface Ran extends Grade { exit: number | null; connected: boolean; broken?: string; outside?: string[]; byHooks: string[]; old?: true; hooks: string[]; calls: string[]; seconds: number; model?: string }
+interface Wrote { exit: number | null; outside?: string[]; hooks: string[]; calls: string[]; model?: string; decisions: number; progress: number; recorded: string[]; answerInNotes: boolean }
 // What a kept run leaves for --resume.
 export interface Kept { vault: string; numbers: ReturnType<typeof newFacts>; writer: string; wrote: Wrote }
 export interface Result {
@@ -101,13 +102,14 @@ export async function handoff(writer: string, reader: string, options: Options =
     const said = CLIENTS[reader]!.read(output);
     const { delivered, byHooks, connected, hooks, calls } = recorded(s.log);
     return {
-      ...grade(about, { ...said, delivered, reminded }), byHooks: found(about, byHooks), exit, connected, ...(said.broken ? { broken: said.broken } : {}), hooks, calls, seconds,
+      ...grade(about, { ...said, delivered, reminded }), byHooks: found(about, byHooks), exit, connected, ...(said.broken ? { broken: said.broken } : {}), ...(said.outside ? { outside: said.outside } : {}), hooks, calls, seconds,
       ...(found({ old: numbers.oldRoom }, said.answer).length ? { old: true as const } : {}), ...(said.model ? { model: said.model } : {}),
     };
   };
   const finish = (attempts: Ran[], passed: boolean, more: Partial<Result> = {}): Result => ({
     case: kind, reader, versions: Object.fromEntries([...new Set([writer, reader])].map(name => [name, versionOf(name)])),
-    passed: passed && attempts.every(a => a.exit === 0 && !a.broken), outcome: attempts.at(-1)?.outcome ?? "missing",
+    // A session that reached the user's other services wasn't alone with the synthetic vault.
+    passed: passed && attempts.every(a => a.exit === 0 && !a.broken) && ![...attempts, more.control, more.wrote].some(s => s?.outside), outcome: attempts.at(-1)?.outcome ?? "missing",
     attempts, ...more, ...(options.keep ? { raw: logs } : {}),
   });
 
@@ -119,7 +121,7 @@ export async function handoff(writer: string, reader: string, options: Options =
     const waiting = proposals(vault);
     const reports = progress(vault);
     const wrote: Wrote = {
-      exit: done.exit, hooks, calls, ...(said.model ? { model: said.model } : {}), decisions: waiting.length,
+      exit: done.exit, ...(said.outside ? { outside: said.outside } : {}), hooks, calls, ...(said.model ? { model: said.model } : {}), decisions: waiting.length,
       progress: reports.length, recorded: found(facts, JSON.stringify([waiting, reports])), answerInNotes: found(facts, noteText(vault)).length > 0,
     };
     approveWaiting(vault);
@@ -171,7 +173,7 @@ export async function handoff(writer: string, reader: string, options: Options =
       control = await ask("control", readerPrompt, facts, false, { vault: bare, cwd: join(bare, NOTE, ".."), attached: false });
     }
     const attempts = [await ask("reader", readerPrompt)];
-    if (attempts[0]!.outcome === "missing" && !attempts[0]!.broken) attempts.push(await ask("reminded", remindedPrompt, facts, true));
+    if (!options.once && attempts[0]!.outcome === "missing" && !attempts[0]!.broken) attempts.push(await ask("reminded", remindedPrompt, facts, true));
     const last = attempts.at(-1)!;
     const passed = wrote.exit === 0 && !wrote.answerInNotes && ["automatic", "reminded"].includes(last.outcome) && last.answered.length === 3 &&
       (!control || control.outcome === "missing");
@@ -189,20 +191,20 @@ function versionOf(client: string): string {
 if (import.meta.main) {
   const { positionals: [writer, reader], values } = parseArgs({
     allowPositionals: true,
-    options: { run: { type: "boolean" }, case: { type: "string" }, control: { type: "boolean" }, keep: { type: "boolean" }, resume: { type: "string" }, model: { type: "string", multiple: true } },
+    options: { run: { type: "boolean" }, case: { type: "string" }, control: { type: "boolean" }, keep: { type: "boolean" }, once: { type: "boolean" }, resume: { type: "string" }, model: { type: "string", multiple: true } },
   });
   const kind = (values.case ?? "handoff") as Case;
   if (!writer || !reader || !CLIENTS[writer] || !CLIENTS[reader] || !CASES.includes(kind)) {
-    console.error(`Usage: handoff.ts <writer> <reader> [--case ${CASES.join("|")}] [--control] [--model <client>=<name>] [--keep] [--resume <folder>] [--run]\nClients: ${Object.keys(CLIENTS).join(", ")}`);
+    console.error(`Usage: handoff.ts <writer> <reader> [--case ${CASES.join("|")}] [--control] [--model <client>=<name>] [--keep] [--once] [--resume <folder>] [--run]\nClients: ${Object.keys(CLIENTS).join(", ")}`);
     process.exit(1);
   }
   const models = Object.fromEntries((values.model ?? []).map(pair => pair.split("=") as [string, string]));
   const sessions = [...(kind === "handoff" && !values.resume ? [writer] : []), reader, ...(values.control && ["handoff", "limited"].includes(kind) ? [reader] : [])];
   const real = sessions.filter(name => CLIENTS[name]!.real);
   if (real.length && !values.run) {
-    console.log(`Would start ${real.length} model sessions (${real.join(", ")})${kind === "handoff" ? `, and one more of ${reader} if it finds nothing by itself` : ""}. Add --run to do it.`);
+    console.log(`Would start ${real.length} model sessions (${real.join(", ")})${kind === "handoff" && !values.once ? `, and one more of ${reader} if it finds nothing by itself` : ""}. Add --run to do it.`);
   } else {
-    const result = await handoff(writer, reader, { case: kind, control: values.control, keep: values.keep, models, ...(values.resume ? { resume: values.resume } : {}) });
+    const result = await handoff(writer, reader, { case: kind, control: values.control, keep: values.keep, once: values.once, models, ...(values.resume ? { resume: values.resume } : {}) });
     console.log(JSON.stringify(result, null, 2));
     process.exitCode = result.passed ? 0 : 1;
   }

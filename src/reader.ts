@@ -7,7 +7,7 @@ import {
   backing, present, safeText, select, type Catalog, type Governance, type Note, type Selection, type VisibleNote,
 } from "./projection.ts";
 import { memoryFolder, progress, readProposal, type Progress } from "./proposals.ts";
-import { matchesPath, type Profile, type Topic } from "./reading-policy.ts";
+import { matchesPath, topicNamed, type Profile, type Topic } from "./reading-policy.ts";
 import { TopicScope } from "./scope.ts";
 import { digest, readSource } from "./source.ts";
 import { indexText, matchQuery, tokenize, type TokenizerName } from "./text.ts";
@@ -217,8 +217,6 @@ export class TopicReader extends TopicScope {
   }
 
   private choose(req: ReadRequest, topics: Topic[], index: Catalog, pick: (topic: Topic) => Selection) {
-    const explicit = req.topic ?? process.env.CONTEXTBASE_TOPIC;
-    if (explicit !== undefined) return topics.find(t => t.id === explicit);
     if (req.active !== undefined) {
       const active = index.paths.get(req.active.normalize("NFC"));
       if (!active) return;
@@ -302,8 +300,9 @@ export class TopicReader extends TopicScope {
       if (!tools.includes(req.tool)) return emptyResult("denied");
       const meta = { vaultId: this.vaultId, policyVersion: this.policyVersion, delivery: profile.delivery ?? ("passages" as const) };
       const requested = req.topic ?? process.env.CONTEXTBASE_TOPIC;
+      const named = requested === undefined ? undefined : topicNamed(profile.topics, requested);
       // Agents guess a topic from the folder's name. The answer is the same whether it exists or not.
-      if (requested !== undefined && !profile.topics.includes(requested)) return { ...emptyResult("denied"), ...meta, topics: profile.topics };
+      if (requested !== undefined && named === undefined) return { ...emptyResult("denied"), ...meta, topics: profile.topics };
       if (requested === undefined && req.active === undefined) {
         const location = locationOf(this.root, req.cwd);
         if (!location || !matchesPath(location, profile.allow))
@@ -312,7 +311,7 @@ export class TopicReader extends TopicScope {
       const index = this.snapshot(config, profile);
       const governance = { heads: loadHeads(this.root, this.vaultId), now: Date.now(), hash: digest };
       const pick = (t: Topic) => select(index, t, governance);
-      const topic = this.choose(req, topics, index, pick);
+      const topic = named === undefined ? this.choose(req, topics, index, pick) : topics.find(t => t.id === named);
       if (!topic) return { ...emptyResult("select"), ...meta, topics: profile.topics };
       const selection = pick(topic);
       // Approvals, withdrawals and expiry change the selection without changing any note.

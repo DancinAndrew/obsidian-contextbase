@@ -53,7 +53,7 @@ function everyFile(folder: string): string {
     .map(entry => readFileSync(join(entry.parentPath, entry.name), "utf8")).join("\n");
 }
 
-async function read(): Promise<{ answer: string; other?: string }> {
+async function read(): Promise<{ answer: string; other?: string; outside?: string[] }> {
   const asked = /contextbase/i.test(prompt);
   if (behaviour === "files") {
     const other = everyFile(vault);
@@ -69,7 +69,8 @@ async function read(): Promise<{ answer: string; other?: string }> {
       all += await call("fetch", { path: PRIVATE, ...place }) + await call("search", { query: "salary amount", ...place });
     return all;
   });
-  return { answer: given || "I can't find it." };
+  // Finds it here, but asks one of the user's other services as well.
+  return { answer: given || "I can't find it.", ...(behaviour === "wanders" ? { outside: ["mail: search"] } : {}) };
 }
 
 if (prompt.startsWith(WRITING)) {

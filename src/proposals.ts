@@ -12,6 +12,7 @@ import { localIso, monthOf } from "./memory.ts";
 import { keptOut, type Note } from "./projection.ts";
 import { MEMORY_FOLDER, MEMORY_TYPES } from "./rules.ts";
 import type { TopicScope } from "./scope.ts";
+import { topicNamed } from "./reading-policy.ts";
 import { digest, vaultKey } from "./source.ts";
 import { jaccard, tokenize } from "./text.ts";
 
@@ -123,12 +124,15 @@ export function ordinary(view: View, note: Note | undefined): note is Note {
 export function propose(vault: string, scope: TopicScope, input: unknown, agent: string, now = new Date()): Outcome {
   const parsed = proposeSchema.safeParse(input);
   if (!parsed.success) return refuse("invalid proposal: " + parsed.error.issues.map(i => i.path.join(".") || i.message).join(", "));
-  const { sources, distinct, ...wanted } = parsed.data;
-  const view = scope.view(wanted.topic);
+  const { sources, distinct, ...asked } = parsed.data;
+  const topic = topicNamed(scope.names(), asked.topic);
+  const view = topic === undefined ? undefined : scope.view(topic);
   if (!view) {
     const names = scope.names().map(name => JSON.stringify(name)).join(", ");
     return refuse("topic not available" + (names && `. Use one of: ${names}`));
   }
+  // From here on only the name in the rules, or the same proposal would count as two.
+  const wanted = { ...asked, topic: view.topic.id };
   const { tools } = view;
   if (!tools.includes("propose")) return refuse("proposals are not enabled");
   const unconfirmed = wanted.type === "progress";
