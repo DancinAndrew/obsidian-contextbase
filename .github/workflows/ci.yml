@@ -10,10 +10,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # package.json claims Node >=22.13 (assumption M11). Each entry installs the newest
-        # release of that line, so this checks that the built-in SQLite has FTS5 and that the
-        # tests run there; 22.13.0 itself is not covered.
-        node: [22, 24, 26]
+        # Pin the supported floor alongside the current releases of each line.
+        node: ["22.18.0", 22, 24, 26]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

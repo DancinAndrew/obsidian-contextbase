@@ -7,15 +7,15 @@
 import { readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
-import { ensureContextbaseDir, loadConfig, type VaultConfig } from "./config.ts";
+import { ensureContextbaseDir, localFile, approvedConfig, type VaultConfig } from "./config.ts";
 import { chunkLines, field, linkTarget, listField, parseNote, type Chunk } from "./markdown.ts";
 import { finalScore, type RankFacts } from "./rank.ts";
 import { indexText, matchQuery, tokenize, type TokenizerName } from "./text.ts";
-import { locationOf, scanVault, type VaultFile } from "./vault.ts";
+import { isExcluded, locationOf, scanVault, type VaultFile } from "./vault.ts";
 
 export const MEMORY_FOLDER = "Agent Memory";
 export const MEMORY_TYPES = ["decision", "progress", "fact"] as const;
-const SCHEMA_VERSION = "2"; // 2: the FTS table stores only its index, not the tokenized text
+const SCHEMA_VERSION = "3"; // Discard old indexes that can contain memories with inaccessible sources.
 
 export interface MemoryInfo {
   path: string;
@@ -102,14 +102,23 @@ export class Store {
   private writes: Record<string, StatementSync> = {};
   private lastSync = 0;
 
-  static open(vault: string, config: VaultConfig = loadConfig(vault)): Store {
+  static open(vault: string): Store {
+    const config = approvedConfig(vault);
+    if (config.reading) throw new Error("Use scoped reading for this vault");
     return new Store(vault, config);
   }
 
-  constructor(vault: string, config: VaultConfig) {
+  assertCurrent(): void {
+    if (JSON.stringify(approvedConfig(this.vault)) !== JSON.stringify(this.config))
+      throw new Error("Access rules changed, restart this server");
+  }
+
+  private constructor(vault: string, config: VaultConfig) {
     this.vault = vault;
     this.config = config;
-    const file = join(ensureContextbaseDir(vault), "index.sqlite");
+    ensureContextbaseDir(vault);
+    const file = localFile(vault, "index.sqlite");
+    for (const suffix of ["-shm", "-wal", "-journal"]) localFile(vault, "index.sqlite" + suffix);
     this.db = new DatabaseSync(file);
     this.db.exec("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
     this.migrate();
@@ -211,6 +220,8 @@ export class Store {
   // Compares every file's modification time and size with the index, re-reads only the files
   // that changed, and drops the ones that are gone (assumption M5).
   sync(): SyncStats {
+    this.assertCurrent();
+    this.names = undefined;
     const started = performance.now();
     const files = scanVault(this.vault, this.config.exclude);
     const known = new Map<string, { id: number; mtime: number; size: number }>();
@@ -238,6 +249,7 @@ export class Store {
 
   // Tools call this before every query; within maxAgeMs of the last sync the index is trusted.
   syncIfStale(maxAgeMs = 2000): SyncStats | null {
+    this.assertCurrent();
     return Date.now() - this.lastSync < maxAgeMs ? null : this.sync();
   }
 
@@ -316,14 +328,49 @@ export class Store {
     const rows = this.statement(
       "SELECT id, path, about, supersedes, cwd, created FROM notes WHERE kind = 'memory' ORDER BY created, path",
     ).all() as unknown as NoteRow[];
+    // Follow every declared dependency, not just the one that chooses the topic.
+    // Discard inaccessible rows and their search terms in the same transaction.
+    // The Markdown stays intact, so restoring a source can make it visible again.
+    const blocked = new Set<string>();
+    const dependents = new Map<string, string[]>();
+    const depend = (source: string, path: string) => {
+      const children = dependents.get(source);
+      if (children) children.push(path);
+      else dependents.set(source, [path]);
+    };
+    for (const row of rows) {
+      if (row.cwd && row.cwd !== "." && isExcluded(row.cwd, this.config.exclude)) blocked.add(row.path);
+      for (const name of parseList(row.about)) {
+        const source = this.resolveUnique(name);
+        if (source) depend(source, row.path);
+        else blocked.add(row.path);
+      }
+      if (row.supersedes) {
+        const prior = this.resolveUnique(row.supersedes);
+        if (prior) {
+          depend(prior, row.path);
+          // Both ends expose the other's file name. Do not promote the old decision on exclusion.
+          depend(row.path, prior);
+        } else blocked.add(row.path);
+      }
+    }
+    // Set iteration also visits items added during the loop, including downstream references.
+    for (const path of blocked) {
+      for (const child of dependents.get(path) ?? []) blocked.add(child);
+    }
+    if (blocked.size) {
+      for (const row of rows) if (blocked.has(row.path)) this.deleteNote(row.id);
+      this.names = undefined;
+    }
     const supersededBy = new Map<string, string>();
     for (const row of rows) {
-      if (!row.supersedes) continue;
+      if (!row.supersedes || blocked.has(row.path)) continue;
       const target = this.resolve(row.supersedes);
       if (target && target !== row.path) supersededBy.set(target, row.path); // the later memory wins
     }
     const update = this.write("UPDATE notes SET superseded_by = ?, topic = ? WHERE id = ?");
     for (const row of rows) {
+      if (blocked.has(row.path)) continue;
       let topic: string | null = null;
       for (const name of parseList(row.about)) {
         const path = this.resolve(name);
@@ -365,6 +412,18 @@ export class Store {
     const key = nameKey(name);
     if (key.includes("/")) return byPath.get(key) ?? null;
     return byName.get(key)?.[0] ?? null;
+  }
+
+  // A guess at a shortest path is fine for navigation, but cannot authorize a memory source.
+  resolveUnique(target: string): string | null {
+    const name = linkTarget(target).replace(/\.md$/i, "");
+    if (name.includes("/")) return this.resolve(target);
+    const paths = this.nameMaps().byName.get(nameKey(name));
+    return paths?.length === 1 ? paths[0]! : null;
+  }
+
+  isIndexed(path: string): boolean {
+    return !!this.statement("SELECT 1 FROM notes WHERE path = ?").get(path);
   }
 
   // Note names that look like the target, for an `about` that does not resolve (assumption M9).

@@ -28,7 +28,18 @@ function setup(scope: "vault" | "user") {
   const claude = join(root, "claude");
   writeFileSync(
     claude,
-    `#!/bin/sh\necho "$PWD|$*" >> '${log}'\nif [ "$1 $2" = "mcp get" ]; then echo "  Status: ✔ Connected"; fi\nexit 0\n`,
+    `#!/bin/sh
+echo "$PWD|$*" >> '${log}'
+if [ "$1 $2" = "mcp add" ]; then touch '${log}.registered'; fi
+if [ "$1 $2" = "mcp get" ]; then
+  test -f '${log}.registered' || exit 1
+  echo "  Status: ✔ Connected"
+  echo "  Scope: ${scope === "vault" ? "Local" : "User"}"
+  echo "  Command: ${process.execPath}"
+  echo "  Args: ${cli} serve --vault ${vault}"
+fi
+exit 0
+`,
   );
   chmodSync(claude, 0o755);
   const ctx: InstallContext = { vault, scope, home, node: process.execPath, cli, claude };
@@ -52,7 +63,8 @@ test("vault scope writes only vault files, registers the server locally, and the
   applyAll(planInstall(ctx));
 
   const calls = read(log);
-  assert.ok(calls.startsWith(`${realPath(vault)}|mcp remove contextbase --scope local`), calls);
+  assert.ok(calls.startsWith(`${realPath(vault)}|mcp get contextbase`), calls);
+  assert.doesNotMatch(calls, /mcp remove/);
   assert.ok(calls.includes(`|mcp add contextbase --scope local -- ${process.execPath} ${cli} serve --vault ${vault}`), calls);
 
   const settings = JSON.parse(read(join(vault, ".claude/settings.local.json")));
@@ -178,4 +190,16 @@ test("the init command prints the plan and changes nothing without --yes", () =>
   const real = spawnSync(process.execPath, [cli, "init", "--vault", vault, "--yes"], { env, encoding: "utf8" });
   assert.equal(real.status, 0, real.stderr);
   assert.ok(existsSync(join(vault, ".codex/hooks.json")));
+});
+
+test("a different Claude registration survives install failure and uninstall", () => {
+  const { ctx, claude, log, vault } = setup("vault");
+  writeFileSync(claude, `#!/bin/sh
+echo "$*" >> '${log}'
+echo "Command: old-probe"
+`);
+  assert.throws(() => applyAll(planInstall(ctx)), /unverified/);
+  assert.ok(!existsSync(join(vault, ".codex/config.toml")));
+  applyAll(planUninstall(ctx));
+  assert.doesNotMatch(read(log), /mcp (add|remove)/);
 });

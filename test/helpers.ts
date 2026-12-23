@@ -2,7 +2,7 @@ import { cpSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { saveConfig, type VaultConfig } from "../src/config.ts";
+import { confirmAccess, saveConfig, type VaultConfig } from "../src/config.ts";
 
 export const FIXTURE_VAULT = fileURLToPath(new URL("../fixtures/vault", import.meta.url));
 
@@ -21,5 +21,6 @@ export function tempVault(config: Partial<VaultConfig> = {}): string {
   // Keeping the fixture's timestamps leaves every note older than the turns a test simulates.
   cpSync(FIXTURE_VAULT, vault, { recursive: true, preserveTimestamps: true });
   saveConfig(vault, { exclude: ["私人"], saveDeny: [], tokenizer: "bigram", ...config });
+  confirmAccess(vault);
   return vault;
 }

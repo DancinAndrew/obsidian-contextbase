@@ -7,7 +7,7 @@ set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 target="${1:?usage: scripts/demo-setup.sh <new or empty folder>}"
 
-if [ -e "$target" ] && [ -n "$(ls -A "$target" 2>/dev/null)" ]; then
+if [ -L "$target" ] || { [ -e "$target" ] && [ -n "$(ls -A "$target" 2>/dev/null)" ]; }; then
   echo "$target is not empty; pick a new folder." >&2
   exit 1
 fi
@@ -24,8 +24,8 @@ cat > "$target/旅行/京都 2026/京都 2026 行程.md" <<'EOF'
 # 京都 2026 行程
 
 - 第一天：抵達京都車站，下午去伏見稻荷大社，晚上住四條烏丸。
-- 第二天：嵐山半天，竹林小徑與渡月橋。
-- 第三天：清水寺、二年坂，晚上在祇園吃飯。
+- 第二天：嵐山，竹林小徑與渡月橋。
+- 第三天：清水寺、二年坂，晚餐待定。
 - 第四天：宇治一整天，平等院與宇治川散步，買宇治抹茶。
 - 第五天：錦市場買伴手禮，傍晚搭 Haruka 去關西機場。
 
@@ -39,6 +39,8 @@ cat > "$target/日記/2026-11-09.md" <<'EOF'
 餐廳還沒訂，第三天晚上想吃京料理。
 EOF
 
+printf "%s\n" "# 餐廳清單" "" "- 第三天晚餐：待定。" "- 嵐山：湯豆腐，中午去。" > "$target/旅行/京都 2026/餐廳清單.md"
+
 echo "Demo vault ready: $target"
 echo "Its itinerary is the plan before the demo's first decision: day 2 Arashiyama, day 4 Uji."
-echo "Next: contextbase init --vault \"$target\"   (prints the changes; add --yes to apply them)"
+echo "Next: contextbase access --vault \"$target\"   (review visibility before confirmation)"

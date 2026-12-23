@@ -8,7 +8,7 @@ import { cpSync, mkdtempSync, readdirSync, readFileSync, statSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { saveConfig } from "../src/config.ts";
+import { confirmAccess, saveConfig } from "../src/config.ts";
 import { Store } from "../src/store.ts";
 import { tokenize, TOKENIZER_NAMES, type TokenizerName } from "../src/text.ts";
 
@@ -34,6 +34,7 @@ function evaluate(tokenizer: TokenizerName, ranking: boolean): Result {
   const vault = join(mkdtempSync(join(tmpdir(), "contextbase-eval-")), "vault");
   cpSync(join(root, "fixtures/vault"), vault, { recursive: true });
   saveConfig(vault, { exclude: ["私人"], saveDeny: [], tokenizer });
+  confirmAccess(vault);
   const started = performance.now();
   const store = Store.open(vault);
   store.sync();

@@ -6,15 +6,23 @@
 
 *Real output on the repository's fake demo vault (a Kyoto trip plan; note text is Chinese). An MCP client saves a decision, then a newer decision that replaces it. `contextbase search` puts the current decision first, above matching notes, and pushes the replaced one down with a REPLACED mark.*
 
-**Claude Code, Codex and other AI agents pick up each other's decisions without hand-written handoff documents.** Contextbase is an MCP server (MCP, the Model Context Protocol, is the standard way agents call outside tools) plus session hooks. Agents save decisions and progress as ordinary Markdown notes in your vault, and any agent can find them again in a later session.
+**Local development build. Real client handoffs and the Obsidian community plugin are pending.** Contextbase is an MCP server (MCP, the Model Context Protocol, is the standard way agents call outside tools) plus session hooks. Agents save decisions and progress as ordinary Markdown notes in your vault, and any agent can find them again in a later session.
+
+## Scoped reading (M5, opt-in)
+
+Keep notes where they are. A topic can combine folders, exact or nested tags, properties, links from a chosen page and explicit file lists. The host grants paths and topics separately. One note can appear in several topics with the same source ID. A request without a clear topic returns a choice of permitted topics. Edits invalidate old citations on the next read.
+
+Use the [synthetic walkthrough and test record](docs/m5.md) with the [example policy](docs/m5-example.json). A vault with an approved `reading` policy exposes only `search`, `fetch` and `recent`, subject to tool restrictions. The reader checks all granted Markdown locally on each lookup and builds the selected topic's search index in memory. A profile can return just references. File names and search matches can still reveal information.
+
+**The sections below describe the original mode**, which remains available in vaults without a `reading` policy. The screenshot, persistent index, write tool and save reminders apply to that mode. Keep both modes on test data until the remaining acceptance work is complete.
 
 ## What it does
 
-- **One memory for several agents.** A decision Codex records can be retrieved by Claude Code in a new session, and the other way round.
-- **Memories are plain notes.** Each memory is a Markdown note linked to the notes it is about, so you can read, edit or delete it in Obsidian.
+- **One memory for several agents.** MCP clients connected to one vault can query decisions saved through the same server interface.
+- **Memories are plain notes.** Each memory is a Markdown note linked to the notes it is about, so you can inspect it in Obsidian. Removing a replacement can make its predecessor appear current again.
 - **Search that handles Chinese.** A SQLite FTS5 index with BM25 ranking covers your notes and the memories; Chinese, Japanese and Korean text is split into character pairs (bigrams), since these languages do not put spaces between words.
 - **Ranking that knows about decisions.** Results are weighted by who decided (the user over an agent), recency and folder proximity, and a replaced decision is marked and sinks.
-- **Reading and writing happen without being asked.** Hooks inject a digest of recent work when a session starts, pull related memories into the first prompt, and remind the agent to save after a turn that changed files.
+- **Optional reminders and context.** Hooks inject a digest of recent work when a session starts, pull related memories into the first prompt, and remind the agent to save after a turn that changed files.
 
 ## Architecture
 
@@ -36,8 +44,8 @@ Everything runs on your machine; no language model rewrites your notes and Conte
 
 ## Status and limitations
 
-- **Working:** the index, the four MCP tools, the three hooks and the installer, all covered by tests that pass in CI on Node.js 22, 24 and 26 ([workflow](.github/workflows/ci.yml)).
-- **Not yet done:** the two-way demo with real agents (milestone M3, [script](docs/demo.md)) has not been recorded; the screenshot above uses a scripted MCP client on the fake vault, not a recorded agent session. The package is not on npm yet, and the lowest Node version claimed (22.13.0) has not been tried.
+- **Working:** the index, the four MCP tools, the three hooks and the installer, covered by local tests with a separate CI matrix ([workflow](.github/workflows/ci.yml)).
+- **Use synthetic vaults only.** The screenshot uses a scripted MCP client. Folder proximity still ranks results across topics. A proposal can displace a user decision, and edits can leave older conclusions in use. See the [observations and acceptance plan](docs/m4-verification.md). No package publication or production migration has taken place in this exercise.
 - **Retrieval is keyword-based.** BM25 finds words, not meaning; a larger retrieval evaluation and hybrid search are on the roadmap.
 - The design is in [docs/plan.md](docs/plan.md), measurements in [docs/evaluation.md](docs/evaluation.md) and [docs/m0-findings.md](docs/m0-findings.md), prior art in [docs/related-work.md](docs/related-work.md) (all in Traditional Chinese).
 
@@ -47,11 +55,13 @@ After [installing from source](#install-from-source-for-now), try it on a copy o
 
 ```bash
 scripts/demo-setup.sh ~/contextbase-demo        # copy of the fake vault, no memories yet
+contextbase access --vault ~/contextbase-demo   # inspect visible paths first
+contextbase access --vault ~/contextbase-demo --yes
 contextbase search 嵐山 --vault ~/contextbase-demo
 contextbase init --vault ~/contextbase-demo     # prints the changes; add --yes to apply
 ```
 
-The full two-agent walkthrough is in [docs/demo.md](docs/demo.md) (Traditional Chinese).
+The [test plan](docs/m4-verification.md) separates synthetic checks from real client handoffs.
 
 ## The problem
 
@@ -61,15 +71,15 @@ So when you switch agents halfway through a task, you write a handoff document b
 
 ## How it works
 
-- **Memories are notes.** Each memory is a Markdown note in `Agent Memory/<year-month>/`, linked to the notes it is about, so it appears in Obsidian's backlinks. You can read, edit or delete it like any other note.
-- **Index, don't compile.** No language model rewrites your notes. A BM25 full-text index (SQLite FTS5) covers your notes and the memories and updates incrementally before each query. Chinese, Japanese and Korean text is split into character pairs (or, as a setting, into dictionary words). The index lives in a hidden `.contextbase/` folder inside the vault that keeps itself out of Git; Obsidian Sync skips it, and deleting it only means it is rebuilt.
+- **Memories are notes.** Each memory is a Markdown note in `Agent Memory/<year-month>/`, linked to the notes it is about, so it appears in Obsidian's backlinks. Back up decisions alongside their source notes. Rebuilding the search index cannot restore deleted Markdown.
+- **Index, don't compile.** No language model rewrites your notes. A BM25 full-text index (SQLite FTS5) covers your notes and the memories and updates incrementally. Some reads can reuse a scan for up to two seconds. Chinese, Japanese and Korean text is split into character pairs (or, as a setting, into dictionary words). The index lives in a hidden `.contextbase/` folder inside the vault that keeps itself out of Git; Obsidian Sync skips it, and deleting that folder also loses local access rules and migration backups.
 - **Ranking knows about decisions.** BM25 alone cannot tell an old decision from the one that replaced it. Results are therefore weighted by who decided (the user over an agent), how recent a memory is, and how close it is to the folder you work in; a replaced memory is marked and pushed down.
 - **Write-back is checked and reminded.** Agents save with the `save` tool. Before writing, `about` must name real notes, a similar existing memory is shown back instead of being duplicated, and words you list stay out of memory. At the end of a turn that changed files, or after five turns without a save, a hook asks the agent once whether something should be saved.
 - **Read-back is automatic.** A session-start hook injects what the memory is for and a short digest of recent work, grouped by topic. The first prompt of a session pulls in the memories most related to it. Agents can always `search` and `fetch`.
 
 ## Install (from source, for now)
 
-Contextbase needs Node.js 22.13 or newer. CI runs the tests on the newest Node 22, 24 and 26 (22.23, 24.22 and 26.13 at the last run). The lowest version claimed, 22.13.0, has not been tried.
+Use Node.js 22.18.0 or later with SQLite FTS5. Official macOS arm64 22.13.0 failed to create the full-text index. Both 22.18.0 and 26.13.1 passed the isolated package exercise. See [acceptance notes](docs/handoff.md).
 
 ```bash
 git clone https://github.com/DancinAndrew/obsidian-contextbase.git
@@ -81,9 +91,11 @@ npm install -g ./obsidian-contextbase-0.0.0.tgz
 
 Install from the packed file rather than with `npm install -g .`, which only links back to the clone.
 
-Then install it for a vault. The first command only prints the changes it would make; the second applies them:
+Only use a synthetic vault for now. Inspect the file list and exclusions, then explicitly confirm access. Review the installation plan separately before applying it.
 
 ```bash
+contextbase access --vault ~/path/to/vault
+contextbase access --vault ~/path/to/vault --yes
 contextbase init --vault ~/path/to/vault
 contextbase init --vault ~/path/to/vault --yes
 ```
@@ -119,8 +131,8 @@ decided_by: user
 agent: "codex"
 cwd: "Travel/Kyoto 2026"
 about:
-  - "[[Kyoto 2026 itinerary]]"
-supersedes: "[[2026-11-08 2105 Arashiyama on day 2]]"
+  - "[[Travel/Kyoto 2026/Kyoto 2026 itinerary]]"
+supersedes: "[[Agent Memory/2026-11/2026-11-08 2105 Arashiyama on day 2]]"
 created: 2026-11-09T14:32:00+08:00
 ---
 Day 2 is only a half day, so the full-day Arashiyama trip moves to day 4.
@@ -170,19 +182,22 @@ Every command takes `--vault <path>`, or reads `CONTEXTBASE_VAULT`.
 
 ```json
 {
+  "tools": ["search", "fetch", "recent", "save"],
   "exclude": ["Private"],
   "saveDeny": ["salary"],
   "tokenizer": "bigram"
 }
 ```
 
+- `tools` defaults to all four after explicit consent. The comma-separated `CONTEXTBASE_TOOLS` can only narrow the set in its own process. Empty, unknown or disjoint lists fail closed. Set `"tools":["save"]` in the vault for write-only clients, including hooks. A server-only environment variable cannot configure a separate hook process. Save-only still indexes approved files for validation and duplicate checks.
+- `access` lists paths without indexing bodies. Its separate `--yes` confirms rules for existing and future Markdown files at this location. Missing consent, invalid settings or a rule change block access. Preview again, confirm and restart all clients. An existing installation also needs confirmation. Stop old binaries before changing rules.
 - `exclude`: folders kept out of the index and refused by `fetch`. Folders that start with a dot and `node_modules` are always skipped.
 - `saveDeny`: a memory that mentions one of these words is not written.
 - `tokenizer`: `bigram` (default) or `segmenter`. Changing it rebuilds the index.
 
 ## Privacy
 
-Everything runs on your machine; Contextbase makes no network requests. Memories are ordinary notes in your vault, and the index stays in the vault's `.contextbase/` folder, out of Git and out of Obsidian Sync. A hook that fails exits quietly, so a broken setup never blocks your session.
+Contextbase runs locally. Client applications may send retrieved text to their model providers. On sync, an unavailable or ambiguous declared source hides its dependent memories from the index and direct tool reads. New links include the vault-relative path. Legacy bare links can still bind to an unrelated file with the same name. Exclusions do not control native file tools, unlinked copies or previous conversations. Memories are ordinary notes in your vault, and the index stays in the vault's `.contextbase/` folder, out of Git and out of Obsidian Sync. A failing hook reports an error on stderr and exits successfully. Missing context can therefore be easy to overlook.
 
 ## Uninstall
 
@@ -190,13 +205,13 @@ Everything runs on your machine; Contextbase makes no network requests. Memories
 contextbase uninstall --vault ~/path/to/vault --yes
 ```
 
-This removes only the entries `init` added. Memories stay in `Agent Memory/`, and the index stays in `.contextbase/` until you delete that folder.
+Check the output for any unverified Claude registration left in place. For a migrated Codex probe use `restore` instead (see [handoff](docs/handoff.md)). Memories stay in `Agent Memory/`, and the index stays in `.contextbase/` until you delete that folder.
 
 ## How it relates to existing tools
 
 - **Built-in agent memories** (Claude Code, Codex) are automatic but private to each agent and invisible in your notes.
 - **[claude-mem](https://github.com/thedotmack/claude-mem)** gives many agents an automatic shared memory, recorded by a second agent running alongside and stored under `~/.claude-mem`. Contextbase stores memory as notes in your vault and runs no extra model.
-- **[basic-memory](https://github.com/basicmachines-co/basic-memory)** keeps knowledge in Markdown files with a local SQLite index, written when the agent calls its tools. Contextbase adds lifecycle hooks so that reading and writing happen without being asked, and it searches your existing notes as they are.
+- **[basic-memory](https://github.com/basicmachines-co/basic-memory)** keeps knowledge in Markdown files with a local SQLite index, written when the agent calls its tools. Contextbase adds lifecycle hooks for recall and save reminders, and searches existing notes.
 - **Obsidian MCP servers** (there are several) give agents read and write access to a vault but no memory model.
 - **[qmd](https://github.com/tobi/qmd)** is a local search engine for Markdown and a model for the search side; it has no write path.
 - **[OpenMemory MCP](https://mem0.ai/openmemory-mcp)** (Mem0) shares memory across MCP clients through a local service with a vector store and Postgres. Its memories live in that service's database rather than in your notes.
@@ -207,8 +222,12 @@ This removes only the entries `init` added. Memories stay in `Agent Memory/`, an
 - [x] M0 Validate MCP and hook integration with Claude Code and Codex ([findings](docs/m0-findings.md))
 - [x] M1 Core: vault scanner, CJK-aware tokenizer, incremental SQLite FTS5 index, ranking by relevance, recency and supersession, memory writer, CLI ([evaluation](docs/evaluation.md))
 - [x] M2 The four tools, the session-start, first-prompt and end-of-turn hooks, one-command install
-- [ ] M3 Cross-agent demo on a sample vault, in both directions ([script](docs/demo.md))
-- [ ] Later: import built-in agent memories, a larger retrieval evaluation, hybrid search, Obsidian plugin
+- [x] M3 Isolated tool permissions, restart, limited migration, rollback and packaged-client checks ([engineering record](docs/handoff.md))
+- [x] M4 [Research and design](docs/m4.md) for shared project memory across Codex, Claude Code, Antigravity and Muse
+- [x] M5 [Scope queries and verify sources before retrieval](docs/m5.md) (isolated tests)
+- [ ] M6 Implement decision review, version checks and the Obsidian desktop plugin
+- [ ] M7 Test real cross-client handoffs, with separate evidence for each direction and capability
+- [ ] M8–M9 Verify the plugin lifecycle, then evaluate community submission and production adoption separately
 
 ## License
 

@@ -25,12 +25,19 @@ export function toPosix(path: string): string {
 // Folders that start with a dot (.obsidian, .git, .trash, .contextbase) and node_modules are
 // never indexed; neither is any folder the user lists in the config (decision D6).
 export function isExcluded(relPath: string, exclude: string[]): boolean {
+  relPath = relPath.normalize("NFC").toLowerCase();
   const parts = relPath.split("/");
   if (parts.some((part) => part.startsWith(".") || part === "node_modules")) return true;
-  return exclude.some((folder) => relPath === folder || relPath.startsWith(`${folder}/`));
+  return exclude.some((folder) => {
+    const key = folder.normalize("NFC").toLowerCase();
+    return relPath === key || relPath.startsWith(`${key}/`);
+  });
 }
 
-export function scanVault(vault: string, exclude: string[]): VaultFile[] {
+export function scanVault(vault: string, exclude: string[], options: {
+  strict?: boolean;
+  include?: (path: string, directory: boolean) => boolean;
+} = {}): VaultFile[] {
   const files: VaultFile[] = [];
   const pending = [""];
   while (pending.length > 0) {
@@ -39,12 +46,14 @@ export function scanVault(vault: string, exclude: string[]): VaultFile[] {
     try {
       entries = readdirSync(join(vault, dir), { withFileTypes: true });
     } catch {
+      if (options.strict) throw new Error("Incomplete vault scan");
       continue; // a folder that vanished or cannot be read is skipped, not fatal
     }
     for (const entry of entries) {
       if (entry.isSymbolicLink()) continue; // links can loop or leave the vault
       const relPath = dir === "" ? entry.name : `${dir}/${entry.name}`;
       if (isExcluded(relPath, exclude)) continue;
+      if (options.include && !options.include(relPath, entry.isDirectory())) continue;
       if (entry.isDirectory()) {
         pending.push(relPath);
       } else if (entry.isFile() && entry.name.toLowerCase().endsWith(".md")) {
@@ -52,6 +61,7 @@ export function scanVault(vault: string, exclude: string[]): VaultFile[] {
           const stat = statSync(join(vault, relPath));
           files.push({ path: relPath, mtimeMs: stat.mtimeMs, size: stat.size });
         } catch {
+          if (options.strict) throw new Error("Incomplete vault scan");
           // deleted between readdir and stat
         }
       }

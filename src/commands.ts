@@ -1,4 +1,5 @@
 // Subcommands that the MCP server never needs: hook, init, uninstall, doctor.
+import { migration } from "./migration.ts";
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { createInterface } from "node:readline/promises";
@@ -18,6 +19,9 @@ export async function run(command: string, rest: string[], values: Options): Pro
   switch (command) {
     case "hook":
       return hook(rest, values);
+    case "migrate":
+    case "restore":
+      return apply(migration(installContext(values), command === "restore"), values, command);
     case "init":
       return apply(planInstall(installContext(values)), values, "init");
     case "uninstall":
@@ -44,6 +48,8 @@ async function hook(rest: string[], values: Options): Promise<number> {
       // not JSON: treat as an empty event
     }
     const client = typeof values.client === "string" ? values.client : "unknown";
+    if (typeof values.topic === "string") input.topic = values.topic;
+    if (typeof values.active === "string") input.active = values.active;
     const output = runHook(event, input, { vault, client });
     if (output) process.stdout.write(output.endsWith("\n") ? output : `${output}\n`);
   } catch (error) {

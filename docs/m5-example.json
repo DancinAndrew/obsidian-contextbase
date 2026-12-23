@@ -1,0 +1,29 @@
+{
+  "tokenizer": "bigram",
+  "exclude": ["Off limits"],
+  "saveDeny": [],
+  "reading": {
+    "idProperty": "uid",
+    "topics": [
+      { "id": "mix", "folders": ["Sessions/Current"] },
+      { "id": "songs", "tags": ["song"], "tagTrees": ["genre"] },
+      { "id": "proofs", "properties": { "phase": "proof", "edition": "2026" } },
+      { "id": "setlist", "hubs": ["Set list.md"] },
+      { "id": "manual", "files": ["Intro.md", "Sessions/Current/Take.md"] }
+    ],
+    "profiles": [
+      {
+        "id": "default",
+        "allow": ["."],
+        "deny": ["Drafts"],
+        "topics": ["mix", "songs", "proofs", "setlist", "manual"]
+      },
+      {
+        "id": "review",
+        "delivery": "references",
+        "allow": ["Intro.md", "Set list.md"],
+        "topics": ["manual", "setlist"]
+      }
+    ]
+  }
+}

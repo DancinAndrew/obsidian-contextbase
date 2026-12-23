@@ -42,7 +42,7 @@ export function formatSave(result: SaveResult): string {
         `Not saved: ${result.field} must name ${result.field === "about" ? "notes" : "a memory"} in this vault.`,
         ...result.names.map((name) => {
           const hint = name.suggestions.length ? ` Did you mean: ${name.suggestions.map((s) => `"${s}"`).join(", ")}?` : "";
-          return `- "${name.name}" matches nothing.${hint}`;
+          return `- "${name.name}" has no unique match. Use a vault-relative note path.${hint}`;
         }),
       ].join("\n");
     case "refused":

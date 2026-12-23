@@ -1,0 +1,95 @@
+{
+  "environment": "synthetic only, no model",
+  "topics": {
+    "memories": 3,
+    "studyStartup": [
+      "雅思口說模擬考優先",
+      "日記週末散步回顧",
+      "工程測量電壓"
+    ],
+    "firstHasStudy": true,
+    "secondHasDiary": false,
+    "freshFirstHasDiary": true,
+    "stopReminder": true,
+    "memoriesAfterStop": 3
+  },
+  "changes": {
+    "initialTopic": "Study/IELTS",
+    "reindexed": 0,
+    "staleSearch": true,
+    "normalReindex": 1,
+    "activeAfterEdit": true,
+    "afterDuplicate": "Log",
+    "afterMove": "Log",
+    "activeAfterDelete": true,
+    "topicAfterDelete": ""
+  },
+  "exclude": {
+    "sourceResolved": false,
+    "derivedInDigest": true
+  },
+  "revisions": {
+    "afterProposal": [
+      "proposalB"
+    ],
+    "afterSecondFromSameBase": [
+      "choiceC",
+      "proposalB"
+    ],
+    "afterDeletingReplacements": [
+      "choiceA"
+    ],
+    "rebuilt": [
+      "choiceA"
+    ],
+    "accessDenied": true,
+    "originalMarkdownIntact": true
+  },
+  "outage": {
+    "before": {
+      "status": 0,
+      "injected": true,
+      "hookError": false
+    },
+    "during": {
+      "status": 0,
+      "injected": false,
+      "hookError": true
+    },
+    "readable": true,
+    "rebuilt": {
+      "status": 0,
+      "injected": true,
+      "hookError": false
+    }
+  },
+  "scale": [
+    {
+      "memories": 100,
+      "folders": 20,
+      "rootDigestChars": 606,
+      "visibleGroups": 4,
+      "oldestInDigest": false,
+      "oldestFoundBySearch": true,
+      "offTopicInFirst12": 7
+    },
+    {
+      "memories": 1000,
+      "folders": 20,
+      "rootDigestChars": 618,
+      "visibleGroups": 4,
+      "oldestInDigest": false,
+      "oldestFoundBySearch": true,
+      "offTopicInFirst12": 0
+    },
+    {
+      "memories": 3000,
+      "folders": 20,
+      "rootDigestChars": 630,
+      "visibleGroups": 4,
+      "oldestInDigest": false,
+      "oldestFoundBySearch": true,
+      "offTopicInFirst12": 0
+    }
+  ]
+}

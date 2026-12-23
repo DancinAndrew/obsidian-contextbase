@@ -4,25 +4,31 @@
 // commands that need it.
 import { parseArgs } from "node:util";
 import { UsageError, vaultOf, type Options } from "./args.ts";
-import { loadConfig, normalizeFolder, saveConfig } from "./config.ts";
+import { scanVault } from "./vault.ts";
+import { configuredTools, allowedTools, confirmAccess, loadConfig, normalizeFolder, saveConfig } from "./config.ts";
 import { buildDigest } from "./digest.ts";
 import { formatHit } from "./format.ts";
 import { Store } from "./store.ts";
 import { VERSION } from "./version.ts";
+import { readOnce, scanGrant } from "./reader.ts";
 
 const USAGE = `contextbase ${VERSION}: shared memory for AI agents, kept as notes in an Obsidian vault
 
 Usage:
+  contextbase access --vault <path> [--yes]        review and confirm visibility
   contextbase serve --vault <path>                 run the MCP server on stdio
   contextbase index --vault <path>                 bring the index up to date
   contextbase search <words> --vault <path>        search notes and memories
   contextbase recent --vault <path>                print the recent-work digest
+  contextbase fetch <path> --topic <id> --vault <path> [--lines 1-10] [--revision <hash>]
   contextbase exclude list|add|remove [folder] --vault <path>
   contextbase hook session-start|prompt|stop --vault <path> --client claude|codex
+  contextbase migrate|restore --vault <path> [--yes]  vault-local Codex save probe
   contextbase init --vault <path> [--scope vault|user] [--yes]
   contextbase uninstall --vault <path> [--scope vault|user] [--yes]
   contextbase doctor --vault <path>
 
+With a reading policy, search/recent/fetch also accept --topic <id> or --active <note.md>.
 --vault can be left out when CONTEXTBASE_VAULT is set.`;
 
 async function main(argv: string[]): Promise<number> {
@@ -36,6 +42,10 @@ async function main(argv: string[]): Promise<number> {
       cwd: { type: "string" },
       client: { type: "string" },
       scope: { type: "string" },
+      topic: { type: "string" },
+      active: { type: "string" },
+      lines: { type: "string" },
+      revision: { type: "string" },
       yes: { type: "boolean", short: "y" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean" },
@@ -51,14 +61,51 @@ async function main(argv: string[]): Promise<number> {
     return command || values.help ? 0 : 1;
   }
 
+  if (command === "search" || command === "recent" || command === "fetch") {
+    const vault = vaultOf(values);
+    if (loadConfig(vault).reading || command === "fetch" || values.topic !== undefined || values.active !== undefined
+        || process.env.CONTEXTBASE_PROFILE !== undefined || process.env.CONTEXTBASE_TOPIC !== undefined) {
+      const result = readOnce(vault, {
+        tool: command, topic: values.topic, active: values.active, cwd: values.cwd ?? process.cwd(),
+        query: rest.join(" "), path: rest[0], lines: values.lines, revision: values.revision,
+        kind: values.kind === "memory" || values.kind === "note" ? values.kind : "all",
+        limit: Number(values.limit ?? 5),
+      });
+      console.log(JSON.stringify(result));
+      return ["denied", "unavailable", "stale"].includes(result.status) ? 1 : 0;
+    }
+  }
   switch (command) {
+    case "access": {
+      const vault = vaultOf(values);
+      const config = loadConfig(vault);
+      console.log("Vault:", vault, "Vault tools:", configuredTools(config).join(", "), "This process:", allowedTools(config).join(", "));
+      if (config.reading) {
+        console.log("Read-only host profiles and topics:", JSON.stringify(config.reading));
+        console.log("All profiles, present and future Markdown. Global exclusions:", JSON.stringify(config.exclude));
+        for (const profile of config.reading.profiles) {
+          const files = scanGrant(vault, config, profile);
+          console.log(JSON.stringify(profile.id), files.length, "files readable locally to evaluate topics. No bodies indexed.");
+          for (const file of files) console.log(JSON.stringify(file.path));
+        }
+      } else {
+        console.log("All present and future Markdown except dot paths, node_modules, symlinks and:", JSON.stringify(config.exclude));
+        const files = scanVault(vault, config.exclude);
+        for (const file of files) console.log(JSON.stringify(file.path));
+        console.log(files.length, "visible files. This preview does not index bodies.");
+      }
+      if (values.yes) confirmAccess(vault, config);
+      else console.log("Repeat access with --yes to confirm these rules.");
+      return 0;
+    }
     case "serve": {
+      if (values.topic !== undefined) process.env.CONTEXTBASE_TOPIC = values.topic;
       const { runServer } = await import("./server.ts");
       await runServer(vaultOf(values));
       return 0;
     }
     case "index":
-      return withStore(values, (store) => {
+      return withStore(values, command, (store) => {
         const stats = store.sync();
         const counts = store.counts();
         console.log(
@@ -68,7 +115,7 @@ async function main(argv: string[]): Promise<number> {
         return 0;
       });
     case "search":
-      return withStore(values, (store) => {
+      return withStore(values, command, (store) => {
         store.sync();
         const kind = values.kind === "memory" || values.kind === "note" ? values.kind : "all";
         const hits = store.search(rest.join(" "), {
@@ -80,7 +127,7 @@ async function main(argv: string[]): Promise<number> {
         return 0;
       });
     case "recent":
-      return withStore(values, (store) => {
+      return withStore(values, command, (store) => {
         store.sync();
         const cwd = typeof values.cwd === "string" ? values.cwd : process.cwd();
         console.log(buildDigest(store, { cwd }) || "No memories yet.");
@@ -95,9 +142,11 @@ async function main(argv: string[]): Promise<number> {
   }
 }
 
-function withStore(values: Options, work: (store: Store) => number): number {
+function withStore(values: Options, command: string, work: (store: Store) => number): number {
   const store = Store.open(vaultOf(values));
   try {
+    if ((command === "search" || command === "recent") && !allowedTools(store.config).includes(command))
+      throw new UsageError("Tool disabled");
     return work(store);
   } finally {
     store.close();
@@ -116,10 +165,12 @@ function exclude(values: Options, rest: string[]): number {
     throw new UsageError("Usage: contextbase exclude list|add|remove <folder> --vault <path>");
   }
   const target = normalizeFolder(folder);
+  if (!target || target.split("/").includes("..") || /^[\\/]|^[A-Za-z]:/.test(folder))
+    throw new UsageError("Expected a vault-relative folder");
   const next = config.exclude.filter((item) => item !== target);
   if (action === "add") next.push(target);
   saveConfig(vault, { ...config, exclude: next.sort() });
-  console.log(`${action === "add" ? "Excluded" : "No longer excluded"}: ${target}. The next search updates the index.`);
+  console.log(`${action === "add" ? "Excluded" : "No longer excluded"}: ${target}. Review access, confirm with --yes, then restart clients.`);
   return 0;
 }
 

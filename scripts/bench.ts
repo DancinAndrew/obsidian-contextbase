@@ -5,7 +5,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, stat
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { saveConfig } from "../src/config.ts";
+import { confirmAccess, saveConfig } from "../src/config.ts";
 import { Store } from "../src/store.ts";
 import { TOKENIZER_NAMES } from "../src/text.ts";
 
@@ -65,6 +65,7 @@ console.log(`| Tokenizer | Full index | Check, nothing changed | One note change
 console.log("| --- | --- | --- | --- | --- | --- |");
 for (const tokenizer of TOKENIZER_NAMES) {
   saveConfig(vault, { exclude: [], saveDeny: [], tokenizer });
+  confirmAccess(vault);
   const store = Store.open(vault);
   const time = (work: () => void): number => {
     const started = performance.now();

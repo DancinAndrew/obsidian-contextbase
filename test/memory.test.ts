@@ -42,7 +42,7 @@ test("writes a memory note in the plan's format and indexes it at once", () => {
     assert.equal(field(note.data, "agent"), "codex");
     assert.equal(field(note.data, "decided_by"), "user");
     assert.equal(field(note.data, "cwd"), "旅行/京都 2026");
-    assert.deepEqual(listField(note.data, "about"), ["[[京都 2026 行程]]"]);
+    assert.deepEqual(listField(note.data, "about"), ["[[旅行/京都 2026/京都 2026 行程]]"]);
     assert.match(field(note.data, "created") ?? "", /^2026-11-12T10:05:00[+-]\d{2}:\d{2}$/);
 
     const hit = store.search("錦市場 營業時間", { kind: "memory", now: NOW })[0];

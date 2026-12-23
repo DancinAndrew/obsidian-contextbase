@@ -7,9 +7,9 @@
 // removed: hooks whose command runs this CLI, one permission rule, and in Codex's TOML a block
 // between two marker comments.
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
-import { ensureContextbaseDir } from "./config.ts";
+import { allowedTools, approvedConfig, loadConfig, requirePersistentTools, ensureContextbaseDir } from "./config.ts";
 import { localIso } from "./memory.ts";
 import { readHookRuns } from "./state.ts";
 import { Store } from "./store.ts";
@@ -66,18 +66,25 @@ export function planInstall(ctx: InstallContext): Plan {
     );
   }
   const paths = files(ctx);
+  checkSettings(ctx);
+  const config = loadConfig(ctx.vault);
+  requirePersistentTools(config);
   const codexText = readText(paths.codexConfig);
+  if (codexText.includes(MARK_BEGIN) && !codexText.includes(codexBlock(ctx)))
+    throw new Error("Managed Codex entry differs. Review the previous installation first.");
   if (hasUnmanagedServer(codexText)) {
     throw new Error(
       `${paths.codexConfig} already defines [mcp_servers.${SERVER}] outside Contextbase's managed block. ` +
-        "Remove that entry first, then run init again.",
+        "Keep the existing entry. Preview migrate for a supported save-only probe.",
     );
   }
   const where = ctx.scope === "vault" ? "sessions started in this vault" : "every project";
   const changes: Change[] = [
     {
-      what: `Create ${join(ctx.vault, ".contextbase")}/ (kept out of Git by its own .gitignore) and build the search index`,
+      what: config.reading ? "Check the approved read-only policy (no persistent topic index)"
+        : `Create ${join(ctx.vault, ".contextbase")}/ (kept out of Git by its own .gitignore) and build the search index`,
       apply: () => {
+        if (approvedConfig(ctx.vault).reading) return;
         ensureContextbaseDir(ctx.vault);
         const store = Store.open(ctx.vault);
         try {
@@ -95,8 +102,11 @@ export function planInstall(ctx: InstallContext): Plan {
     changes.push({
       what: `Register the MCP server with Claude Code for ${where}: claude ${claudeArgs.map(shellQuote).join(" ")}`,
       apply: () => {
-        runClaude(ctx, ["mcp", "remove", SERVER, "--scope", ctx.scope === "vault" ? "local" : "user"], true);
-        runClaude(ctx, claudeArgs, false);
+        const registration = claudeRegistration(ctx);
+        if (registration === "ours") return;
+        if (registration === "other") throw new Error("Claude Code already has an unverified contextbase. Left unchanged.");
+        // add refuses an existing name. Never remove an unknown registration to make room.
+        runClaude(ctx, claudeArgs);
       },
     });
   } else {
@@ -110,7 +120,10 @@ export function planInstall(ctx: InstallContext): Plan {
     },
     {
       what: `Add the MCP server, with its tools approved, to ${paths.codexConfig}`,
-      apply: () => editText(paths.codexConfig, (text) => `${removeManagedBlock(text).trimEnd()}\n\n${codexBlock(ctx)}\n`.trimStart()),
+      apply: () => editText(paths.codexConfig, (text) => {
+        if (text !== codexText) throw new Error("Codex settings changed since preview");
+        return `${removeManagedBlock(text).trimEnd()}\n\n${codexBlock(ctx)}\n`.trimStart();
+      }),
     },
     {
       what: `Add three hooks to ${paths.codexHooks}`,
@@ -192,16 +205,23 @@ export function planUninstall(ctx: InstallContext): Plan {
   const paths = files(ctx);
   const changes: Change[] = [];
   const notes: string[] = [];
+  checkSettings(ctx);
+  const existing = readText(paths.codexConfig);
+  if (existing.includes(MARK_BEGIN) && !existing.includes(codexBlock(ctx)))
+    throw new Error("Managed Codex entry differs. Refusing removal.");
   const scope = ctx.scope === "vault" ? "local" : "user";
   if (ctx.claude) {
     changes.push({
-      what: `Remove the MCP server from Claude Code: claude mcp remove ${SERVER} --scope ${scope}`,
-      apply: () => runClaude(ctx, ["mcp", "remove", SERVER, "--scope", scope], true),
+      what: `If scope and command match, remove the MCP server from Claude Code: claude mcp remove ${SERVER} --scope ${scope}`,
+      apply: () => {
+        if (claudeRegistration(ctx) === "ours") runClaude(ctx, ["mcp", "remove", SERVER, "--scope", scope]);
+        else console.log("No matching Claude registration verified. Left unchanged.");
+      },
     });
   } else {
-    notes.push(`Claude Code's CLI was not found. To remove the server, run in ${ctx.vault}: claude mcp remove ${SERVER} --scope ${scope}`);
+    notes.push(`Claude Code's CLI was not found. Only after verifying the scope and command, remove the server in ${ctx.vault}: claude mcp remove ${SERVER} --scope ${scope}`);
   }
-  if (existsSync(paths.claudeSettings)) {
+  if (existsSync(paths.claudeSettings) && JSON.stringify(readJson(paths.claudeSettings).hooks ?? {}).includes(ctx.cli)) {
     changes.push({
       what: `Remove Contextbase's hooks and permission rule from ${paths.claudeSettings}`,
       apply: () => editJson(paths.claudeSettings, (settings) => removeClaudeEntries(settings, ctx), false),
@@ -210,10 +230,13 @@ export function planUninstall(ctx: InstallContext): Plan {
   if (readText(paths.codexConfig).includes(MARK_BEGIN)) {
     changes.push({
       what: `Remove Contextbase's block from ${paths.codexConfig}`,
-      apply: () => editText(paths.codexConfig, (text) => removeManagedBlock(text), false),
+      apply: () => editText(paths.codexConfig, (text) => {
+        if (text !== existing) throw new Error("Codex settings changed since preview");
+        return removeManagedBlock(text);
+      }, false),
     });
   }
-  if (existsSync(paths.codexHooks)) {
+  if (existsSync(paths.codexHooks) && readText(paths.codexHooks).includes(ctx.cli)) {
     changes.push({
       what: `Remove Contextbase's hooks from ${paths.codexHooks}`,
       apply: () => {
@@ -277,7 +300,7 @@ function isOurCli(ctx: InstallContext, path: string): boolean {
 }
 
 function hasUnmanagedServer(text: string): boolean {
-  return /^\s*\[mcp_servers\.("?)contextbase\1\]/m.test(removeManagedBlock(text));
+  return /^\s*(?:\[\s*)?["']?mcp_servers["']?\s*\.\s*["']?contextbase["']?\s*[.\]=]/m.test(removeManagedBlock(text));
 }
 
 function removeManagedBlock(text: string): string {
@@ -319,25 +342,37 @@ export function doctor(ctx: InstallContext): string[] {
   const lines: string[] = [];
   const mark = (ok: boolean, text: string) => lines.push(`${ok ? "✓" : "✗"} ${text}`);
 
-  const store = Store.open(ctx.vault);
-  try {
-    const stats = store.sync();
-    const counts = store.counts();
-    mark(true, `Index: ${counts.notes} notes and ${counts.memories} memories (tokenizer ${store.tokenizer}, ${stats.ms} ms to check)`);
-  } finally {
-    store.close();
+  const config = approvedConfig(ctx.vault);
+  mark(true, "Access confirmed. Tools: " + allowedTools(config).join(", "));
+  if (config.reading) {
+    const profile = config.reading.profiles.find(p => p.id === (process.env.CONTEXTBASE_PROFILE ?? "default"));
+    mark(!!profile, profile ? "Read-only. In-memory index per topic." : "No matching read profile. Requests will be denied.");
+  } else {
+    const store = Store.open(ctx.vault);
+    try {
+      const stats = store.sync();
+      const counts = store.counts();
+      mark(true, `Index: ${counts.notes} notes and ${counts.memories} memories (tokenizer ${store.tokenizer}, ${stats.ms} ms to check)`);
+    } finally {
+      store.close();
+    }
   }
 
   if (ctx.claude) {
     const result = spawnSync(ctx.claude, ["mcp", "get", SERVER], { cwd: ctx.vault, encoding: "utf8" });
     const status = /Status:\s*(.+)/.exec(result.stdout ?? "")?.[1]?.trim();
-    mark(result.status === 0 && Boolean(status?.includes("Connected")), `Claude Code MCP server: ${status ?? "not registered for this vault"}`);
+    mark(result.status === 0 && Boolean(status?.includes("Connected")) && claudeRegistration(ctx, result) === "ours", `Claude Code MCP server: ${status ?? "not registered for this vault"}`);
   } else {
     lines.push("? Claude Code MCP server: the claude CLI was not found, so it cannot be checked");
   }
   const claudeHooks = JSON.stringify(readJson(paths.claudeSettings).hooks ?? {});
   mark(claudeHooks.includes(ctx.cli), `Claude Code hooks in ${paths.claudeSettings}`);
-  mark(readText(paths.codexConfig).includes(MARK_BEGIN), `Codex MCP server in ${paths.codexConfig}`);
+  const codex = readText(paths.codexConfig);
+  if (codex.includes("# contextbase migrated save-only probe")) {
+    lines.push("? Migrated Codex probe: verify save-only with tools/list. No hooks installed by migrate.");
+  } else {
+    mark(codex.includes(codexBlock(ctx)), `Codex MCP server in ${paths.codexConfig}`);
+  }
   const codexHooks = readText(paths.codexHooks);
   mark(codexHooks.includes(ctx.cli), `Codex hooks in ${paths.codexHooks}`);
   const trusted = readText(paths.codexUserConfig).includes(`[hooks.state."${paths.codexHooks}:session_start`);
@@ -357,9 +392,30 @@ export function doctor(ctx: InstallContext): string[] {
 
 // ---- small file helpers ------------------------------------------------------------------------
 
-function runClaude(ctx: InstallContext, args: string[], tolerateFailure: boolean): void {
+function checkSettings(ctx: InstallContext): void {
+  const paths = files(ctx);
+  for (const file of [paths.codexConfig, paths.codexHooks, paths.claudeSettings, join(ctx.vault, ".gitignore")]) {
+    if ([dirname(file), file].some((path) => lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()))
+      throw new Error("Refusing linked settings: " + file);
+  }
+  readJson(paths.codexHooks);
+  readJson(paths.claudeSettings);
+}
+
+// Only remove a registration when the CLI identifies our scope and exact command.
+function claudeRegistration(ctx: InstallContext, result = spawnSync(ctx.claude!, ["mcp", "get", SERVER], {
+  cwd: ctx.vault, encoding: "utf8",
+})): "ours" | "other" | "missing" {
+  const lines = (result.stdout ?? "").split(/\r?\n/).map((line) => line.trim());
+  if (result.status !== 0) return "missing";
+  return lines.includes("Command: " + ctx.node) &&
+    lines.includes("Args: " + serverCommand(ctx).slice(1).join(" ")) &&
+    lines.some((line) => line.startsWith(ctx.scope === "vault" ? "Scope: Local" : "Scope: User")) ? "ours" : "other";
+}
+
+function runClaude(ctx: InstallContext, args: string[]): void {
   const result = spawnSync(ctx.claude!, args, { cwd: ctx.vault, encoding: "utf8" });
-  if (result.status !== 0 && !tolerateFailure) {
+  if (result.status !== 0) {
     throw new Error(`claude ${args.join(" ")} failed: ${(result.stderr || result.stdout || "").trim()}`);
   }
 }
@@ -389,7 +445,8 @@ export function findOnPath(command: string): string | null {
 function readText(file: string): string {
   try {
     return readFileSync(file, "utf8");
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     return "";
   }
 }

@@ -1,0 +1,34 @@
+{
+  "cases": [
+    {
+      "notes": 100,
+      "coldMs": 29.970042000000007,
+      "warmSamples": 9,
+      "warmMedianMs": 12.44233299999999,
+      "warmP95Ms": 13.382959,
+      "responseJsonCharacters": 707,
+      "sqliteBytes": 0,
+      "readerIndexBytes": 36864
+    },
+    {
+      "notes": 1000,
+      "coldMs": 166.387833,
+      "warmSamples": 9,
+      "warmMedianMs": 120.09416699999997,
+      "warmP95Ms": 128.716541,
+      "responseJsonCharacters": 707,
+      "sqliteBytes": 0,
+      "readerIndexBytes": 151552
+    },
+    {
+      "notes": 3000,
+      "coldMs": 399.001792,
+      "warmSamples": 9,
+      "warmMedianMs": 337.29595900000004,
+      "warmP95Ms": 407.23870899999974,
+      "responseJsonCharacters": 707,
+      "sqliteBytes": 0,
+      "readerIndexBytes": 401408
+    }
+  ]
+}

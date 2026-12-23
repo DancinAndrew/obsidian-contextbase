@@ -7,12 +7,13 @@
 //   3. a `supersedes` that names no memory,
 //   4. similar memories that already exist (decision D9), unless the agent replaces one with
 //      `supersedes` or insists with `confirm`.
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { lstatSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { linkTarget } from "./markdown.ts";
 import { jaccard, MEMORY_FOLDER, type MemoryInfo, type MEMORY_TYPES, type Store } from "./store.ts";
 import { tokenize } from "./text.ts";
-import { locationOf } from "./vault.ts";
+import { isExcluded, locationOf } from "./vault.ts";
+import { sourceRef } from "./source.ts";
 
 export type MemoryType = (typeof MEMORY_TYPES)[number];
 
@@ -58,6 +59,9 @@ export function agentName(clientName: string | undefined): string {
 
 export function saveMemory(store: Store, input: SaveInput, context: SaveContext): SaveResult {
   store.sync();
+  const where = locationOf(store.vault, context.cwd);
+  if (where && isExcluded(where, store.config.exclude))
+    return { status: "refused", reason: "working folder excluded from memory" };
 
   const denied = store.config.saveDeny.find((word) =>
     [input.summary, input.body, ...(input.about ?? []), input.supersedes ?? ""].some((text) => text.includes(word)),
@@ -69,7 +73,7 @@ export function saveMemory(store: Store, input: SaveInput, context: SaveContext)
   for (const raw of input.about ?? []) {
     const name = linkTarget(raw);
     if (!name) continue;
-    const path = store.resolve(name);
+    const path = store.resolveUnique(name);
     if (path) aboutPaths.push(path);
     else unresolved.push({ name, suggestions: store.suggest(name) });
   }
@@ -77,13 +81,17 @@ export function saveMemory(store: Store, input: SaveInput, context: SaveContext)
 
   let replaced: MemoryInfo | undefined;
   if (input.supersedes) {
-    const path = store.resolve(input.supersedes);
+    const path = store.resolveUnique(input.supersedes);
     replaced = path ? store.memory(path) : undefined;
     if (!replaced) {
       const name = linkTarget(input.supersedes);
       return { status: "unresolved", field: "supersedes", names: [{ name, suggestions: store.suggest(name) }] };
     }
   }
+
+  const references = replaced ? [...aboutPaths, replaced.path] : aboutPaths;
+  if (store.config.saveDeny.some((word) => references.some((path) => path.includes(word))))
+    return { status: "refused", reason: "source reference excluded from memory" };
 
   if (!replaced && !input.confirm) {
     const similar = findSimilar(store, input, aboutPaths);
@@ -93,10 +101,12 @@ export function saveMemory(store: Store, input: SaveInput, context: SaveContext)
   const now = context.now ?? new Date();
   const month = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
   const folder = join(store.vault, MEMORY_FOLDER, month);
+  if (isExcluded(`${MEMORY_FOLDER}/${month}`, store.config.exclude) ||
+      [join(store.vault, MEMORY_FOLDER), folder].some((dir) => lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink()))
+    return { status: "refused", reason: "memory destination excluded or linked" };
   mkdirSync(folder, { recursive: true });
   const stem = `${datePart(now)} ${pad(now.getHours())}${pad(now.getMinutes())} ${safeFileName(input.summary)}`;
   const fileName = uniqueName(folder, stem);
-  const where = locationOf(store.vault, context.cwd);
   writeFileSync(
     join(folder, fileName),
     renderNote({
@@ -105,8 +115,9 @@ export function saveMemory(store: Store, input: SaveInput, context: SaveContext)
       decidedBy: input.decidedBy,
       agent: context.agent,
       cwd: where === null || where === "" ? "." : where,
-      about: aboutPaths.map((path) => linkTo(store, path)),
-      supersedes: replaced ? linkTo(store, replaced.path) : null,
+      about: aboutPaths.map(sourceLink),
+      sourceRefs: aboutPaths.map(path => sourceRef(store.vault, path)),
+      supersedes: replaced ? sourceLink(replaced.path) : null,
       created: localIso(now),
       body: input.body.trim(),
     }),
@@ -147,10 +158,9 @@ function findSimilar(store: Store, input: SaveInput, aboutPaths: string[]): Simi
   return found.sort((a, b) => b.overlap - a.overlap).slice(0, SIMILARITY.max);
 }
 
-// A link that resolves to exactly this note: the bare name when it is unique, else the path.
-function linkTo(store: Store, path: string): string {
-  const name = posix.basename(path, ".md");
-  return store.resolve(name) === path ? `[[${name}]]` : `[[${path.replace(/\.md$/, "")}]]`;
+// Keep the vault-relative path, even if a bare name would currently resolve.
+function sourceLink(path: string): string {
+  return `[[${path.replace(/\.md$/i, "")}]]`;
 }
 
 function pad(value: number): string {
@@ -189,6 +199,7 @@ interface NoteFields {
   agent: string;
   cwd: string;
   about: string[];
+  sourceRefs?: string[];
   supersedes: string | null;
   created: string;
   body: string;
@@ -204,6 +215,7 @@ export function renderNote(fields: NoteFields): string {
     `cwd: ${JSON.stringify(fields.cwd)}`,
     "about:",
     ...fields.about.map((link) => `  - ${JSON.stringify(link)}`),
+    ...(fields.sourceRefs?.length ? ["source_refs:", ...fields.sourceRefs.map(ref => `  - ${JSON.stringify(ref)}`)] : []),
     fields.supersedes ? `supersedes: ${JSON.stringify(fields.supersedes)}` : "supersedes:",
     `created: ${fields.created}`,
     "---",

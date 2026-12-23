@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { saveConfig } from "../src/config.ts";
+import { confirmAccess, saveConfig } from "../src/config.ts";
 import { Store } from "../src/store.ts";
 import { NOW, PATHS, tempVault } from "./helpers.ts";
 
@@ -111,6 +111,7 @@ test("changing the tokenizer rebuilds the index", () => {
   store.sync();
   store.close();
   saveConfig(vault, { exclude: ["私人"], saveDeny: [], tokenizer: "segmenter" });
+  confirmAccess(vault);
   store = Store.open(vault);
   try {
     assert.equal(store.sync().indexed, 37);
