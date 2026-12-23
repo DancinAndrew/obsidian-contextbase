@@ -9,7 +9,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { confirmAccess, saveConfig } from "../src/config.ts";
 import { approve } from "../src/approvals.ts";
-import { NOT_PROGRESS, PROGRESS_PURPOSE } from "../src/instructions.ts";
+import { CORRECT_IT, NOT_PROGRESS, PROGRESS_PURPOSE } from "../src/instructions.ts";
 
 const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 
@@ -67,6 +67,9 @@ test("one client proposes, only the user can approve, and then another client re
   // Wherever an agent is told to report its work, it is told that reading alone is none.
   const { description } = tools.find(tool => tool.name === "propose")!;
   for (const text of [instructions, description!, PROGRESS_PURPOSE]) assert.ok(text.includes(NOT_PROGRESS));
+  // The writer learns that a wrong report can be put right, and the reader which one to believe.
+  assert.ok(description!.includes(CORRECT_IT) && !description!.includes("replace anything"));
+  assert.match(instructions, /newest comes first: it may correct an earlier one/);
 
   const found = JSON.parse((await call(writer, "search", { topic: "trip", query: "Uji" })).text).items[0];
   const request = {

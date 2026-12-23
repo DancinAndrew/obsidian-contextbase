@@ -282,6 +282,17 @@ test("whoever goes on with some work is listed before the one who stopped, whate
     assert.deepEqual(reports(request), [second, first]);
 });
 
+test("a corrected report is taken as a new one and comes before the one it corrects", t => {
+  const { send, reports } = setup(t);
+  const setTime = clock(t);
+  const wrong = send({ summary: "Checked quotes 1 to 8: 5 match, 3 in part", body: "Go on with 9." }).operation!;
+  setTime(START + 60_000);
+  const right = send({ summary: "Checked quotes 1 to 8: 6 match, 2 in part", body: "Corrects the counts of my last report. Go on with 9." });
+  assert.equal(right.status, "recorded");
+  for (const request of [{}, { tool: "search", query: "checked quotes 5 match 3 in part" }] as const)
+    assert.deepEqual(reports(request), [right.operation, wrong]);
+});
+
 test("search finds progress by its words, recent lists the newest, both within the limit and cleaned like notes", t => {
   const { send, reports, read, configure } = setup(t);
   const setTime = clock(t);

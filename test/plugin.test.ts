@@ -454,6 +454,20 @@ test("reviewing: the user sees everything first, and each button does what it sa
   assert.ok(existsSync(at(note!.path!)));
 });
 
+test("a proposal that arrives before the system reports changes is found all the same", async t => {
+  const { vault, send } = vaultWith(t, NOTES);
+  saveConfig(vault, RULES);
+  confirmAccess(vault);
+  send();
+  const app = await start(code, vault, "en", []);
+  t.after(app.stop);
+  // No event will come from here on, as if this one had been missed.
+  for (const watcher of (app.plugin as unknown as { watched: Map<string, { close(): void }> }).watched.values()) watcher.close();
+  send({ summary: "Something else", body: "Unrelated words about breakfast." });
+  for (let i = 0; i < 100 && !app.status.text.startsWith("2 "); i++) await new Promise(resolve => setTimeout(resolve, 100));
+  assert.equal(app.status.text, "2 to approve");
+});
+
 test("a proposal from another process is noticed without looking for it", async t => {
   const { vault, send } = vaultWith(t, NOTES);
   saveConfig(vault, RULES);

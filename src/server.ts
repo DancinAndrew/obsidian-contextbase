@@ -13,7 +13,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { buildDigest, describeMemory, recentMemories } from "./digest.ts";
 import { formatHit, formatSave } from "./format.ts";
-import { NOT_PROGRESS, serverInstructions, topicInstructions } from "./instructions.ts";
+import { CORRECT_IT, NOT_PROGRESS, serverInstructions, topicInstructions } from "./instructions.ts";
 import { agentName, saveMemory } from "./memory.ts";
 import { describeArgs, probe, tapTransport } from "./probe.ts";
 import { recordSave } from "./state.ts";
@@ -54,8 +54,8 @@ export async function runServer(vault: string): Promise<void> {
     if (tools.includes("propose")) server.registerTool("propose", {
       description: "Send a decision, progress or fact that a later session needs and the notes don't already say. " +
         "A decision or a fact comes back as `waiting`: it has no effect until the user approves it. " +
-        "Progress comes back as `recorded`: later sessions see it as unconfirmed until `expiresAt`, at most 14 days, and it can't replace anything. " +
-        NOT_PROGRESS + " " +
+        "Progress comes back as `recorded`: later sessions see it as unconfirmed until `expiresAt`, at most 14 days, and it can't replace a decision. " +
+        NOT_PROGRESS + " " + CORRECT_IT + " " +
         "Cite the lines of ordinary notes that it rests on, not of a memory, with the path, revision and line numbers that search or fetch returned. " +
         "Give the reason and the next step in `body`. To change a decision, name its decisionId and decisionRevision in `replaces`. " +
         "If similar decisions come back, replace one, or resend with `distinct: true`, which the user will see. Sending the same again adds nothing.",

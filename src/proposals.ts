@@ -141,7 +141,7 @@ export function propose(vault: string, scope: TopicScope, input: unknown, agent:
   if (!tools.includes("propose")) return refuse("proposals are not enabled");
   const unconfirmed = wanted.type === "progress";
   if (unconfirmed && wanted.replaces)
-    return refuse("progress never replaces anything. Send it without `replaces`, or send a decision for the user to approve");
+    return refuse("progress never replaces a decision. Send it without `replaces`, also to correct an earlier report, or send a decision for the user to approve");
   const citations: Citation[] = [];
   const cited: Note[] = [];
   for (const source of sources) {

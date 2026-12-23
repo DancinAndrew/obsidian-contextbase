@@ -105,6 +105,8 @@ export default class ContextbasePlugin extends Plugin {
           // In the folder itself only the rules matter. The older mode writes its index there all the time.
           if (name || !file || RULES.has(file)) this.soon();
         }).on("error", forget));
+        // macOS begins to report a moment after this returns and never mentions what came in between.
+        this.soon();
       } catch {
         // tried again with the next interval
       }
