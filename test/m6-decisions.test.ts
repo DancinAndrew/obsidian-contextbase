@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import fs, {
   appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync,
 } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { confirmAccess, loadConfig, saveConfig } from "../src/config.ts";
 import { runHook } from "../src/hooks.ts";
 import { reject, standings, withdraw } from "../src/approvals.ts";
@@ -13,6 +15,8 @@ import { progress, propose, proposals, type ProposeInput } from "../src/proposal
 import { digest, sourceRef } from "../src/source.ts";
 import { atOnce, during, PLAN, setup } from "./decision-vault.ts";
 import { inTerminal, noTerminal } from "./terminal.ts";
+
+const TRIAL = fileURLToPath(new URL("../scripts/trial.ts", import.meta.url));
 
 test("a proposal has no effect until the user approves it, whatever the agent or a file claims", t => {
   const { vault, at, write, using, cite, send, accept, read, current } = setup(t);
@@ -417,6 +421,36 @@ test("progress takes effect only when the user confirms it, and then without its
   assert.deepEqual(new Set(current().map(([id]) => id)), new Set([a.decisionId, b.decisionId]));
   t.mock.timers.setTime(Date.parse("2027-06-01T08:00:00Z"));
   assert.deepEqual(current(), [[a.decisionId, 1]]);
+});
+
+test("a trial can be counted afterwards, without what was refused", t => {
+  const { vault, at, send, accept, two } = setup(t);
+  const { id } = two(); // approved, then replaced
+  const secret = "Rent rises in March.";
+  const refusals = (["fact", "progress"] as const).map(type => send({ type, summary: "Leaving", body: secret }).operation!);
+  for (const operation of refusals) assert.equal(reject(vault, operation).status, "rejected");
+  send({ type: "progress", summary: "Mock exam", body: "Finished two." });
+  accept(send({ type: "fact", summary: "The library closes at nine", body: "Seen on the door." }).operation!);
+  withdraw(vault, id, 2, { channel: "terminal" });
+  // As earlier versions wrote it.
+  const older = JSON.parse(readFileSync(at(`.contextbase/proposals/${refusals[0]}.json`), "utf8"));
+  assert.deepEqual([older.type, typeof older.proposedBy], ["fact", "string"]);
+  writeFileSync(at(`.contextbase/proposals/${refusals[0]}.json`), JSON.stringify({ ...older, type: undefined, proposedBy: undefined }) + "\n");
+  assert.equal(send({ type: "fact", summary: "Leaving", body: secret }).status, "rejected");
+
+  const everything = () => readdirSync(vault, { recursive: true, encoding: "utf8" }).filter(name => name.endsWith(".json") || name.endsWith(".md")).sort()
+    .map(name => [name, readFileSync(at(name), "utf8")]);
+  const before = everything();
+  const report = (...args: string[]) => execFileSync(process.execPath, [TRIAL, vault, ...args], { encoding: "utf8" });
+  const said = report();
+  assert.match(said, /^Approved revisions: +2 decision from \S+, 1 fact from \S+$/m);
+  assert.match(said, /^Withdrawn: +1 of 2 decisions$/m);
+  assert.match(said, /^Rejected, discarded: +1 progress from \S+, 1 unknown from unknown$/m);
+  assert.match(said, /^Unconfirmed progress: 1 from \S+$/m);
+  assert.doesNotMatch(said, /Finished two|library/);
+  assert.match(report("--progress"), /Mock exam\nFinished two\./);
+  assert.ok(!JSON.stringify(everything()).includes(secret));
+  assert.deepEqual(everything(), before);
 });
 
 test("the list for the user names each decision by its own words, also after a move", t => {

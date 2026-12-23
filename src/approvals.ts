@@ -302,7 +302,9 @@ export function approve(vault: string, operation: string, { channel, now = new D
 export function reject(vault: string, operation: string, now = new Date()): Outcome {
   const p = readProposal(vault, operation);
   if (!p) return { status: "missing", operation, reason: "no such waiting proposal" };
-  replaceProposal(vault, operation, JSON.stringify({ format: 1, state: "rejected", operation, at: localIso(now) }) + "\n");
+  replaceProposal(vault, operation, JSON.stringify({
+    format: 1, state: "rejected", operation, at: localIso(now), type: p.type, proposedBy: p.proposedBy,
+  }) + "\n");
   return { status: "rejected", operation };
 }
 

@@ -49,8 +49,12 @@ const waiting = z.strictObject({
   distinct: z.literal(true).optional(), // similar decisions existed, and the agent said this is something else
 });
 export type Proposal = z.infer<typeof waiting>;
-// What is left of a refused proposal: enough to recognize it, not what it said.
-const refused = z.strictObject({ format: z.literal(1), state: z.literal("rejected"), operation: z.string(), at: z.string() });
+// What is left of a refused proposal: enough to recognize and to count it, not what it said.
+// Earlier versions wrote neither its type nor who sent it.
+const refused = z.strictObject({
+  format: z.literal(1), state: z.literal("rejected"), operation: z.string(), at: z.string(),
+  type: z.enum(MEMORY_TYPES).optional(), proposedBy: z.string().max(100).optional(),
+});
 
 export interface Outcome {
   status:
