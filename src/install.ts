@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, realpathSync, statSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { allowedTools, approvedConfig, contextbaseDir, ensureContextbaseDir, loadConfig, requirePersistentTools, severalRoles, toolsFor, type VaultConfig } from "./config.ts";
+import { accessConfirmed, allowedTools, approvedConfig, contextbaseDir, ensureContextbaseDir, loadConfig, requirePersistentTools, severalRoles, toolsFor, type VaultConfig } from "./config.ts";
 import {
   CLIENTS, codexBlock, EVENTS, hasUnmanagedServer, hookOf, readCodexBlock, readHook, readRegistration, SERVER, serverCommand, shellQuote,
   withCodexBlock, withoutCodexBlock, type Client, type Entry, type Hook,
@@ -45,6 +45,7 @@ export interface Change {
 export interface Plan {
   changes: Change[];
   notes: string[]; // things only the user can do, printed after the changes
+  first?: string; // what a person has to do before any of the changes can be made
 }
 
 const PERMISSION = "mcp__contextbase";
@@ -238,7 +239,9 @@ export function planInstall(ctx: InstallContext): Plan {
     });
   }
   notes.push(`Start a new ${clients.map(client => NAMES[client]).join(" or ")} session${ctx.scope === "vault" ? " in the vault" : ""}; sessions that are already open do not load the changes.`);
-  return { changes, notes };
+  const first = accessConfirmed(ctx.vault, config) ? undefined
+    : `Confirm what agents may read, in the settings of the Obsidian plugin or with: contextbase access --vault ${shellQuote(ctx.vault)}`;
+  return { changes, notes, ...(first === undefined ? {} : { first }) };
 }
 
 const claudeScope = (ctx: InstallContext) => ctx.scope === "vault" ? "local" : "user";

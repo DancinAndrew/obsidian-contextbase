@@ -190,11 +190,16 @@ export function confirmedConfig(vault: string): VaultConfig | undefined {
   }
 }
 
+// Whether a person confirmed the rules as they are now.
+export function accessConfirmed(vault: string, config = loadConfig(vault)): boolean {
+  return existsSync(localFile(vault, "config.json")) && confirmation(vault).receipt === receipt(vault, config);
+}
+
 export function approvedConfig(vault: string): VaultConfig {
   const config = loadConfig(vault);
   if (!config.reading && (process.env.CONTEXTBASE_PROFILE !== undefined || process.env.CONTEXTBASE_TOPIC !== undefined))
     throw new Error("Scoped reading requires an approved reading policy");
-  if (!existsSync(localFile(vault, "config.json")) || confirmation(vault).receipt !== receipt(vault, config))
+  if (!accessConfirmed(vault, config))
     throw new Error("Review contextbase access --vault <path> and confirm these rules in a terminal, then restart clients");
   allowedTools(config);
   return config;

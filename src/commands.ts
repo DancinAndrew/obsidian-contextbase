@@ -97,6 +97,10 @@ async function apply(plan: Plan, values: Options, verb: string): Promise<number>
     console.log("\nAnd then, by hand:");
     for (const note of plan.notes) console.log(`  - ${note}`);
   }
+  if (plan.first !== undefined) {
+    console.log(`\nBefore any of this, by hand:\n  - ${plan.first}\n\nNothing was changed. Run the same command again after that.`);
+    return values.yes === true ? 1 : 0;
+  }
   if (plan.changes.length === 0) return 0;
   const go = values.yes === true || (await confirm("\nApply these changes? [y/N] "));
   if (!go) {

@@ -367,6 +367,32 @@ test("each client can have its own role, and an update keeps it", t => {
   assert.ok(!existsSync(settings.codex) && existsSync(settings.claude) && registered());
 });
 
+test("the preview says first that a person has to confirm the rules", t => {
+  const { ctx, vault, all, registered } = fixture(t, { rules: TOPICS });
+  const before = all();
+  const env = { HOME: ctx.home, PATH: process.env.PATH, CONTEXTBASE_CLAUDE: ctx.claude! };
+  const init = (...args: string[]) => {
+    const { status, stdout } = spawnSync(process.execPath, [cli, "init", "--vault", vault, ...args], { env, encoding: "utf8", input: "" });
+    return { status, stdout };
+  };
+  assert.doesNotMatch(init().stdout, /Before any of this/);
+  // New rules, and rules that changed after they were confirmed.
+  for (const unconfirmed of [() => rmSync(join(vault, ".contextbase/access")), () => { confirmAccess(vault); saveConfig(vault, { ...TOPICS, exclude: ["Elsewhere"] }); }]) {
+    unconfirmed();
+    for (const [args, status] of [[[], 0], [["--yes"], 1]] as const) {
+      const said = init(...args);
+      assert.equal(said.status, status);
+      assert.match(said.stdout, /Before any of this, by hand:\n  - Confirm what agents may read, .*contextbase access --vault \S+/);
+      assert.match(said.stdout, /Nothing was changed\. Run the same command again after that\.\n$/);
+    }
+    assert.throws(() => run(planInstall(ctx)), /confirm these rules/); // the preview is not what stops it
+  }
+  assert.deepEqual([all(), registered()], [before, undefined]);
+  confirmAccess(vault);
+  assert.equal(init("--yes").status, 0);
+  assert.ok(registered());
+});
+
 test("init refuses a role that would get nothing", t => {
   const { ctx, vault, all } = fixture(t, { rules: TOPICS });
   const before = all();
