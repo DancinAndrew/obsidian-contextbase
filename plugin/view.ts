@@ -106,9 +106,14 @@ export class ContextbaseView extends ItemView {
       open: () => void openNote(app, t, s.path, { decisionId: s.decisionId }),
       withdraw: s,
     })));
+    // Only for a vault that used the older mode before.
+    if (state.older.length) this.section("older", state.older.map(({ path, type, summary }) => ({
+      key: path, title: summary ?? path, meta: [t.types[type as keyof typeof t.types] ?? "", summary === undefined ? "" : path],
+      open: () => void openNote(app, t, path),
+    })));
   }
 
-  private section(name: "waiting" | "attention" | "reports" | "effect", rows: Row[]): void {
+  private section(name: "waiting" | "attention" | "reports" | "effect" | "older", rows: Row[]): void {
     const { t } = this.plugin;
     const el = this.contentEl.createEl("section", { cls: `contextbase-section contextbase-${name}` });
     const heading = el.createEl("h4", { cls: "contextbase-heading", text: t[name].title });

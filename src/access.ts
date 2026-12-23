@@ -7,6 +7,7 @@ import {
   configuredTools, confirmAccess, confirmedConfig, loadConfig, localFile, parseConfig, profileTools, requirePersistentTools,
   saveConfig, TOOLS, type VaultConfig,
 } from "./config.ts";
+import { olderMemories, type OlderMemory } from "./older.ts";
 import { matchesPath, under, type Profile, type ReadingPolicy, type Topic } from "./reading-policy.ts";
 import { isExcluded, MEMORY_FOLDER } from "./rules.ts";
 import { scanGrant } from "./scope.ts";
@@ -23,6 +24,7 @@ export interface AccessPreview {
   exclude: string[];
   profiles: Array<{ id: string; topics: string[]; tools: string[]; files: string[] }>; // scoped: what each may do and read now
   files: string[]; // compatible: every visible note
+  older: OlderMemory[]; // scoped: what agents saved without approval, which no agent gets any more
   onDisk: string; // identifies the config file as it was when this preview was made
 }
 
@@ -141,6 +143,7 @@ export function previewAccess(vault: string, config?: VaultConfig): AccessPrevie
     profiles: (reading?.profiles ?? []).map(profile => (
       { id: profile.id, topics: profile.topics, tools: profileTools(rules, profile), files: scanGrant(vault, rules, profile).map(file => file.path) })),
     files: reading ? [] : scanVault(vault, exclude).map(file => file.path),
+    older: olderMemories(vault, rules),
     onDisk,
   };
 }

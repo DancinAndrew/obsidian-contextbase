@@ -1,5 +1,13 @@
 # Contextbase 開發交接
 
+## M8 安裝、更新與移除｜2026-12-23
+
+- 1494f80 之上的工作樹。重跑 `init` 就是更新，可替單一客戶端指定角色，`uninstall` 不留痕跡也不動核准紀錄。舊記憶在切換主題模式後會列給使用者看。[問題、結果與限制](m8.md)，假設見 [G37–G48](assumptions.md)。
+- 新增 `src/{entries,settings-file,older}.ts`、`test/m8-lifecycle.test.ts`、`scripts/m8/update.sh`。改寫 `src/install.ts`，調整 `src/{access,cli,commands,config,instructions,server}.ts` 與 `plugin/{model,settings,strings,view}.ts`。
+- 接手先跑 `npm run typecheck`、`npm test`（275 項）與 `scripts/m8/update.sh`。最後一個會用到本機的 `claude` 與 `codex`，只讀寫暫存設定，不啟動模型。
+- M7 剩下的真實測試需要本人同意額度。低敏感庫試用、推送與發布都未授權。
+- 正式庫、客戶端全域設定與原生記憶均未變更。
+
 ## M7 準備｜2026-12-23
 
 - a7f88b1 之上的工作樹，和下一節同一批未提交修改。新增兩個角色的設定、`--profile`、Antigravity 事件格式與[交接測試工具](m7.md)，假設見 [G25–G36](assumptions.md)。

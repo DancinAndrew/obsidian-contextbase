@@ -112,9 +112,9 @@ export function loadConfig(vault: string): VaultConfig {
 
 // Checked, and always in the same order, because the receipt covers the rules as JSON.
 export function parseConfig(raw: any): VaultConfig {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw) ||
-      Object.keys(raw).some((key) => !["exclude", "saveDeny", "tokenizer", "tools", "reading"].includes(key)))
-    throw new Error("Invalid or unknown config field");
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Invalid config: expected a JSON object");
+  const unknown = Object.keys(raw).filter((key) => !["exclude", "saveDeny", "tokenizer", "tools", "reading"].includes(key));
+  if (unknown.length) throw newer("Invalid or unknown config field", unknown);
   const tokenizer = raw.tokenizer === undefined ? DEFAULT_TOKENIZER : raw.tokenizer;
   if (!TOKENIZER_NAMES.includes(tokenizer)) throw new Error("Invalid tokenizer");
   const exclude = strings(raw.exclude === undefined ? [] : raw.exclude, "exclude").map((folder) => {
@@ -126,9 +126,17 @@ export function parseConfig(raw: any): VaultConfig {
   const saveDeny = strings(raw.saveDeny === undefined ? [] : raw.saveDeny, "saveDeny").map((word) => word.trim());
   const tools = raw.tools === undefined ? undefined : toolList(raw.tools);
   const reading = readingSchema.optional().safeParse(raw.reading);
+  const strange = reading.error?.issues.flatMap((issue) => issue.code === "unrecognized_keys" ? issue.keys : []) ?? [];
+  if (strange.length) throw newer("Invalid reading policy: unknown field", strange);
   if (!reading.success || tools?.includes(reading.data ? "save" : "propose"))
     throw new Error("Invalid reading policy or incompatible write tool");
   return { exclude, saveDeny, tokenizer, ...(tools ? { tools } : {}), ...(reading.data ? { reading: reading.data } : {}) };
+}
+
+// The plugin and the command line are updated separately. Rules that one of them can't read in full
+// are never applied in part (assumption G43).
+function newer(problem: string, fields: string[]): Error {
+  return new Error(`${problem} ${fields.map((field) => JSON.stringify(field)).join(", ")}. If a newer version of Contextbase wrote it, update this one`);
 }
 
 export function saveConfig(vault: string, config: VaultConfig): void {

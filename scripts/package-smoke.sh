@@ -47,8 +47,8 @@ run serve --vault "$V" </dev/null
 env -i PATH="$D/bin:/usr/bin:/bin" HOME="$D/home" node scripts/packed-handoff.mjs "$CB" "$V"
 printf 'package smoke preservation marker\n' > "$V/preservation-marker.md"
 run uninstall --vault "$V" --yes
-test ! -f "$V/.codex/hooks.json"
-if grep -q mcp_servers.contextbase "$V/.codex/config.toml"; then exit 1; fi
+test ! -e "$V/.codex"
+test ! -e "$V/.claude"
 env -i PATH="$D/bin:/usr/bin:/bin" HOME="$D/home" "$(command -v npm)" uninstall --cache "$D/cache" --offline --ignore-scripts --no-audit --no-fund --prefix "$D/app" obsidian-contextbase
 test ! -e "$CB"
 mv "$D/app" "$D/removed"

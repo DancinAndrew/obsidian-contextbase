@@ -86,7 +86,7 @@ export async function runServer(vault: string): Promise<void> {
 
 export function createServer(store: Store): McpServer {
   const tools = allowedTools(store.config);
-  const instructions = tools.length === 4 ? serverInstructions() : "Enabled Contextbase tools: " + tools.join(", ");
+  const instructions = serverInstructions(tools);
   const server = new McpServer({ name: "obsidian-contextbase", version: VERSION }, { instructions });
   const agent = (): string => agentName(server.server.getClientVersion()?.name);
 

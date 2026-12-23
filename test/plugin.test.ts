@@ -311,6 +311,33 @@ test("setting up: nothing is saved before the list of notes was shown, nor when 
   assert.equal(app.page.activeElement, el.querySelector(".contextbase-result"));
 });
 
+test("what agents saved before there were topics is shown before the switch and stays on the panel", async t => {
+  const { vault } = vaultWith(t, {
+    ...NOTES, "Agent Memory/room.md": '---\ntype: decision\nsummary: "Room 101 <b>"\n---\nBecause of the projector.\n', "Agent Memory/loose.md": "No properties.\n",
+  });
+  saveConfig(vault, { exclude: [], saveDeny: [], tokenizer: "bigram" });
+  confirmAccess(vault);
+  const app = await start(code, vault, "en", ["Study", "Agent Memory"]);
+  t.after(app.stop);
+  const el = app.settings();
+  el.one("button", "Set up topics").click();
+  el.one("button", "Add topic").click();
+  el.querySelectorAll("input")[0]!.fire("change", { value: "Studies" });
+  app.choose("Study");
+  el.querySelectorAll("button").filter(b => b.text === "Add folder")[0]!.click();
+  assert.doesNotMatch(el.text, /Older memories/);
+  el.one("button", "Show what agents could read").click();
+  assert.match(el.text, /Older memories that no agent gets:\s+2 notes/);
+  el.querySelector(".contextbase-save")!.click();
+  assert.equal(overview(vault).kind, "ready");
+  const section = app.panel.querySelector(".contextbase-older")!;
+  assert.deepEqual(section.querySelectorAll(".contextbase-title").map(title => title.text), ["Agent Memory/loose.md", "Room 101 <b>"]);
+  assert.match(section.text, /without your approval/);
+  rmSync(join(vault, "Agent Memory"), { recursive: true });
+  app.plugin.look();
+  assert.equal(app.panel.querySelector(".contextbase-older"), undefined);
+});
+
 test("choosing a note to read first: only notes that can be one are offered, and the user sees what it adds", async t => {
   const { vault } = vaultWith(t, { ...NOTES, "Home.md": "[[Diary/Today]] [[Study/Plan]]", "Agent Memory/Old.md": "x", "Private/Key.md": "x" });
   saveConfig(vault, { ...RULES, exclude: ["Private"] });

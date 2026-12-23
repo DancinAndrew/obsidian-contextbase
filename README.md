@@ -107,6 +107,8 @@ contextbase init --vault ~/path/to/vault --yes
 - `--scope vault` (the default) installs for sessions started in the vault only; `--scope user` installs for every project, so that memories from code projects also land in the vault.
 - In Codex, run `/hooks` once and trust the three Contextbase hooks. Codex skips untrusted hooks without a warning.
 - `contextbase doctor --vault ~/path/to/vault` checks every piece, including whether the hooks have run.
+- To update, run `init` again. It replaces its own earlier entries, says what they ran before, and leaves everything else alone. Sessions that are open keep the older version until you restart them.
+- `--client claude` or `--client codex` sets up one of them only. With a `reading` policy, `--profile <id>` gives it a role, which later updates keep.
 
 ## MCP tools
 
@@ -172,7 +174,7 @@ The digest is computed from memory notes, stays under 1,500 characters, and neve
 
 | Command | What it does |
 | --- | --- |
-| `contextbase init` / `uninstall` | Install or remove Contextbase for Claude Code and Codex; prints the changes first |
+| `contextbase init` / `uninstall` | Install, update or remove Contextbase for Claude Code and Codex; prints the changes first |
 | `contextbase doctor` | Check the index, both clients' settings, Codex's hook trust and when the hooks last ran |
 | `contextbase search <words>` | Search from the terminal |
 | `contextbase recent` | Print the digest a new session would see |
@@ -215,7 +217,7 @@ Contextbase runs locally. Client applications may send retrieved text to their m
 contextbase uninstall --vault ~/path/to/vault --yes
 ```
 
-Check the output for any unverified Claude registration left in place. For a migrated Codex probe use `restore` instead (see [handoff](docs/handoff.md)). Memories stay in `Agent Memory/`, and the index stays in `.contextbase/` until you delete that folder.
+Check the output for any unverified Claude registration left in place. For a migrated Codex probe use `restore` instead (see [handoff](docs/handoff.md)). Memories stay in `Agent Memory/`. The rules and your approvals stay in `.contextbase/`. Keep that folder: without it, no approved decision counts any more. Only `index.sqlite` in it can be deleted safely.
 
 ## How it relates to existing tools
 
@@ -237,7 +239,8 @@ Check the output for any unverified Claude registration left in place. For a mig
 - [x] M5 [Scope queries and verify sources before retrieval](docs/m5.md) (isolated tests)
 - [ ] M6 [Decision review and version checks](docs/m6.md) (isolated tests done), then the Obsidian desktop plugin
 - [ ] M7 Test real cross-client handoffs, with separate evidence for each direction and capability ([roles and test tool](docs/m7.md) done. Claude Code and Codex handed over to each other once in each direction, Antigravity not run)
-- [ ] M8–M9 Verify the plugin lifecycle, then evaluate community submission and production adoption separately
+- [x] M8 [Install, update, disable and remove](docs/m8.md) (isolated tests on macOS)
+- [ ] M9 Evaluate community submission and production adoption separately
 
 ## License
 

@@ -3,6 +3,7 @@
 import { existsSync } from "node:fs";
 import { standings, type Standing } from "../src/approvals.ts";
 import { approvedConfig, loadConfig, localFile } from "../src/config.ts";
+import { olderMemories, type OlderMemory } from "../src/older.ts";
 import type { Doubt } from "../src/projection.ts";
 import { progress, proposals, type Outcome, type Proposal } from "../src/proposals.ts";
 import type { Texts } from "./strings.ts";
@@ -21,7 +22,7 @@ export interface Report { proposal: Proposal; days: number }
 export type Overview =
   | { kind: "unset" | "older" | "unconfirmed" }
   | { kind: "error"; message: string }
-  | { kind: "ready"; waiting: Proposal[]; attention: Attention[]; reports: Report[]; effect: Standing[] };
+  | { kind: "ready"; waiting: Proposal[]; attention: Attention[]; reports: Report[]; effect: Standing[]; older: OlderMemory[] };
 
 export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -49,6 +50,7 @@ export function overview(vault: string, now = new Date()): Overview {
       reports: progress(vault, now).map(({ proposal, expiresAt }) =>
         ({ proposal, days: Math.ceil((Date.parse(expiresAt) - now.getTime()) / 86_400_000) })),
       ...sections(standings(vault)),
+      older: olderMemories(vault, loadConfig(vault)),
     };
   } catch (error) {
     return { kind: "error", message: messageOf(error) };

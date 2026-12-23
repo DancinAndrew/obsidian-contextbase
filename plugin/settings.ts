@@ -259,6 +259,10 @@ export class ContextbaseSettings extends PluginSettingTab {
     }
     this.readable(el, preview);
     if (preview.mode === "scoped") el.createEl("p", { cls: "contextbase-muted", text: t.atMost });
+    if (preview.older.length) {
+      this.files(el, t.older, preview.older.map(({ path }) => path));
+      el.createEl("p", { cls: "contextbase-muted", text: t.olderHint });
+    }
     if (preview.profiles.some(p => p.tools.includes("propose"))) el.createEl("p", { cls: "contextbase-muted", text: t.maySend });
     el.createEl("p", { cls: "contextbase-muted", text: t.future });
     if (this.mode === "confirmed" && JSON.stringify(config) === JSON.stringify(this.base)) {

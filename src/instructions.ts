@@ -1,17 +1,20 @@
-// What the server tells every connecting agent about the memory (decision D10). The same purpose
+// What the server tells every connecting agent about the memory (decision D10). Nearly the same
 // text opens the session-start hook's output (decision D11), because Codex does not show server
 // instructions to the model until the model discovers the tools.
 //
-// Codex advises keeping the first 512 characters of server instructions self-contained, so the
-// purpose and the moments to save come first. The text names the `save` tool and the server,
-// because a Codex model that has not discovered the tools yet does not know they exist. How to
-// call each tool belongs in the tool descriptions, not here.
-export const MEMORY_PURPOSE = [
-  "Contextbase is the shared memory between the AI agents that work in this Obsidian vault (Claude Code, Codex and others).",
-  "Another agent will pick up your work later without the user writing a handoff document, and what you save here is all it will know.",
-  "Use the `save` tool of the contextbase MCP server when the user makes a decision, when you finish a piece of work, or when the user states a preference.",
-  "Write what was decided and why, and what should happen next, in the language the user works in.",
-].join(" ");
+// Until then a Codex model gets the first 247 characters only (0.180.0, docs/m7.md), so the moments
+// to save and to search come first, the reasons after them (assumption G48). How to call each tool
+// belongs in the tool descriptions, not here.
+const INTRO = "Contextbase is the shared memory between this vault's AI agents.";
+const saveWhen = (tool: string) =>
+  `Call ${tool} when the user decides something or states a preference, and when you finish a task or leave it open.`;
+const SEARCH_WHEN = "Call `search` before asking the user to repeat something.";
+const SAVE_WHAT = "Another agent will pick up your work later without the user writing a handoff document, and what you save here is all it will know. " +
+  "Write what was decided and why, and what should happen next, in the language the user works in.";
+
+// For the hook. It names the server, because a model that has not discovered the tools yet does not
+// know where they come from.
+export const MEMORY_PURPOSE = [INTRO, saveWhen("the `save` tool of the contextbase MCP server"), SAVE_WHAT].join(" ");
 
 // The same for a vault with a reading policy, where agents can't save. It opens the output of the
 // session-start hook there, for the same reason.
@@ -37,9 +40,11 @@ export function topicInstructions(tools: string[]): string {
     "`unconfirmed` is what an agent said it did. Nobody checked it, so it is neither a decision nor evidence.";
 }
 
-export const SEARCH_HINT =
-  "Use the `search` tool to look for earlier decisions and notes before asking the user to repeat them.";
-
-export function serverInstructions(): string {
-  return `${MEMORY_PURPOSE} ${SEARCH_HINT}`;
+// A vault can offer fewer tools, for example only `save`.
+export function serverInstructions(tools: string[]): string {
+  const saves = tools.includes("save");
+  return [
+    INTRO, ...(saves ? [saveWhen("`save`")] : []), ...(tools.includes("search") ? [SEARCH_WHEN] : []), ...(saves ? [SAVE_WHAT] : []),
+    ...(tools.length < 4 ? ["Enabled Contextbase tools: " + tools.join(", ")] : []),
+  ].join(" ");
 }

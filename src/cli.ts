@@ -12,6 +12,7 @@ import { Store } from "./store.ts";
 import { VERSION } from "./version.ts";
 import { LIMITS } from "./proposals.ts";
 import { readOnce } from "./reader.ts";
+import { MEMORY_FOLDER } from "./rules.ts";
 import { digest } from "./source.ts";
 import { confirmed, printable } from "./terminal.ts";
 
@@ -33,8 +34,9 @@ Usage:
   contextbase exclude list|add|remove [folder] --vault <path>
   contextbase hook session-start|prompt|stop --vault <path> --client claude|codex|antigravity [--profile <id>]
   contextbase migrate|restore --vault <path> [--yes]  vault-local Codex save probe
-  contextbase init --vault <path> [--scope vault|user] [--yes]
-  contextbase uninstall --vault <path> [--scope vault|user] [--yes]
+  contextbase init --vault <path> [--scope vault|user] [--client claude|codex] [--profile <id>] [--yes]
+                                                   connect the clients, or update that connection
+  contextbase uninstall --vault <path> [--scope vault|user] [--client claude|codex] [--yes]
   contextbase doctor --vault <path>
 
 With a reading policy, search/recent/fetch also accept --topic <id> or --active <note.md>, and --profile <id>
@@ -73,7 +75,7 @@ async function main(argv: string[]): Promise<number> {
   }
 
   if (values.profile !== undefined) {
-    if (!["serve", "hook", "search", "recent", "fetch", "doctor"].includes(command))
+    if (!["serve", "hook", "search", "recent", "fetch", "doctor", "init"].includes(command))
       throw new UsageError(`--profile has no meaning for ${command}`);
     const given = process.env.CONTEXTBASE_PROFILE;
     if (given !== undefined && given !== values.profile) throw new UsageError("--profile and CONTEXTBASE_PROFILE name different roles");
@@ -175,6 +177,11 @@ async function access(values: Options): Promise<number> {
     say("All present and future Markdown except dot paths, node_modules, symlinks and:", JSON.stringify(config.exclude));
     list(preview.files);
     say(preview.files.length, "visible files. This preview does not index bodies.");
+  }
+
+  if (preview.older.length) {
+    say("\n" + preview.older.length, "in", JSON.stringify(MEMORY_FOLDER), "that agents saved without your approval. No agent gets these under the rules above. The notes stay where they are.");
+    for (const { path, type, summary } of preview.older) say("  -", JSON.stringify(path) + (summary === undefined ? "" : `: ${type ? `${type}, ` : ""}${summary}`));
   }
 
   // What the user is asked to judge comes last, next to the question.

@@ -39,7 +39,10 @@ const call = (name: string, args: Record<string, unknown>) => client.callTool({ 
 test("offers four tools and instructions that name the save tool", async () => {
   const { tools } = await client.listTools();
   assert.deepEqual(tools.map((tool) => tool.name).sort(), ["fetch", "recent", "save", "search"]);
-  assert.match(client.getInstructions() ?? "", /Use the `save` tool of the contextbase MCP server/);
+  // A Codex model sees no more than this until it has found the tools (docs/m7.md).
+  const seen = client.getInstructions()!.slice(0, 247);
+  assert.match(seen, /Call `save` when the user decides something .+ and when you finish a task or leave it open\./);
+  assert.match(seen, /Call `search` before asking the user to repeat something\./);
   assert.equal(client.getServerVersion()?.name, "obsidian-contextbase");
 });
 

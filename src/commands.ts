@@ -15,6 +15,7 @@ import {
   type InstallContext,
   type Plan,
 } from "./install.ts";
+import { CLIENTS, type Client } from "./entries.ts";
 
 export async function run(command: string, rest: string[], values: Options): Promise<number> {
   switch (command) {
@@ -73,9 +74,14 @@ async function hook(rest: string[], values: Options): Promise<number> {
 function installContext(values: Options): InstallContext {
   const scope = values.scope ?? "vault"; // assumption H8: the default the author still has to confirm
   if (scope !== "vault" && scope !== "user") throw new UsageError("--scope must be vault or user");
+  const client = values.client as Client | undefined;
+  if (client !== undefined && !CLIENTS.includes(client)) throw new UsageError(`--client must be ${CLIENTS.join(" or ")}`);
+  const profile = process.env.CONTEXTBASE_PROFILE; // --profile sets it too
   return {
     vault: vaultOf(values),
     scope,
+    ...(client ? { clients: [client] } : {}),
+    ...(profile === undefined ? {} : { profile }),
     home: homedir(),
     node: stableNodePath(process.execPath),
     cli: realpathSync(process.argv[1]!),
