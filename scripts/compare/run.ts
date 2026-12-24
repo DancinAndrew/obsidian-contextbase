@@ -34,13 +34,13 @@ export function begin(arm: string, run: number, story = newStory()): Chain {
   return { arm, run, vault, logs, story, before: { last: 3, reported: mismatches(story, 1, 3) }, sessions: [] };
 }
 
-function session(chain: Chain, client: Client, n: number, minutes = 6): Promise<{ output: string; exit: number | null; seconds: number }> {
-  const { attached, digest } = ARMS[chain.arm]!;
-  const log = join(chain.logs, `${n}-${client}-${Date.now()}`);
-  const { command, args, env } = start(client, { vault: chain.vault, cwd: chain.vault, log, prompt: prompt(chain.story, n), attached, digest });
+export interface Place { vault: string; logs: string; attached: boolean; digest: boolean }
+export function session({ vault, logs, attached, digest }: Place, client: Client, n: number, text: string, minutes = 6): Promise<{ output: string; exit: number | null; seconds: number }> {
+  const log = join(logs, `${n}-${client}-${Date.now()}`);
+  const { command, args, env } = start(client, { vault, cwd: vault, log, prompt: text, attached, digest });
   const began = Date.now();
   return new Promise(done => {
-    const child = spawn(command, args, { cwd: chain.vault, env: cleanEnv(env), stdio: ["ignore", "pipe", "pipe"], timeout: minutes * 60_000 });
+    const child = spawn(command, args, { cwd: vault, env: cleanEnv(env), stdio: ["ignore", "pipe", "pipe"], timeout: minutes * 60_000 });
     let [output, problems] = ["", ""];
     child.stdout.on("data", chunk => { output += chunk; });
     child.stderr.on("data", chunk => { problems += chunk; });
@@ -55,7 +55,7 @@ function session(chain: Chain, client: Client, n: number, minutes = 6): Promise<
 }
 
 const versions = new Map<Client, string>();
-function versionOf(client: Client): string {
+export function versionOf(client: Client): string {
   if (!versions.has(client)) versions.set(client, spawnSync(client, ["--version"], { env: cleanEnv(), encoding: "utf8" }).stdout?.trim() ?? "unknown");
   return versions.get(client)!;
 }
@@ -68,10 +68,8 @@ async function follow(out: string, arm: string, run: number, until: number): Pro
   while (chain.sessions.length < until) {
     const n = chain.sessions.length + 1;
     const client = clientOf(run, n);
-    const count = started(out).length;
-    if (count >= MOST) throw new Error(`${MOST} sessions have been started, which is all that was allowed`);
-    appendFileSync(join(out, "started.log"), `${new Date().toISOString()} ${arm}:${run} ${n} ${client}\n`);
-    const { output, exit, seconds } = await session(chain, client, n);
+    count(out, `${arm}:${run} ${n} ${client}`);
+    const { output, exit, seconds } = await session({ ...chain, ...ARMS[arm]! }, client, n, prompt(chain.story, n));
     const heard = hear(client, output);
     if (exit !== 0 || heard.broken || heard.outside || !heard.text)
       throw new Error(`${arm}:${run} session ${n} of ${client} doesn't count: exit ${exit}, ${heard.broken ?? heard.outside?.join(", ") ?? "see " + chain.logs}`);
@@ -89,7 +87,13 @@ async function follow(out: string, arm: string, run: number, until: number): Pro
   }
 }
 
-function started(out: string): string[] {
+// Counts a session before it starts, so that one that fails counts as well.
+export function count(out: string, what: string): void {
+  if (started(out).length >= MOST) throw new Error(`${MOST} sessions have been started, which is all that was allowed`);
+  appendFileSync(join(out, "started.log"), `${new Date().toISOString()} ${what}\n`);
+}
+
+export function started(out: string): string[] {
   const log = join(out, "started.log");
   return existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
 }

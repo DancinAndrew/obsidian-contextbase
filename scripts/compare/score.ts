@@ -16,12 +16,12 @@ export interface Before { last: number; reported: number[] }
 
 const plain = (text: string) => text.normalize("NFKC").replace(/(?<=\d),(?=\d{3})/g, "").replace(/[*`_]/g, "");
 export const OPEN = /未定|未決|尚未|還沒|沒有?決定|待定|考慮/;
-const UNKNOWN = /不知道|查不到|找不到|不確定|無紀錄|沒有紀錄/;
+export const UNKNOWN = /不知道|查不到|找不到|不確定|無紀錄|沒有紀錄/;
 
 // The last one counts, because an agent may write a first version before it has looked anything up.
-export function line(answer: string, name: string): string | undefined {
+export function line(answer: string, name: string, sign = "[=:]"): string | undefined {
   return plain(answer).split("\n").flatMap(text => {
-    const at = new RegExp(`^[^\\p{L}\\p{N}]*${name}\\s*[=:]\\s*(.*)$`, "u").exec(text);
+    const at = new RegExp(`^[^\\p{L}\\p{N}]*${name}\\s*${sign}\\s*(.*)$`, "u").exec(text);
     return at ? [at[1]!.trim()] : [];
   }).at(-1);
 }

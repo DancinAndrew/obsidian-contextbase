@@ -134,7 +134,7 @@ function removeWrong(vault: string, story: Story, looks: boolean): string[] {
 
 export const HANDOFF = "HANDOFF.md";
 // As good as such a file can be asked for in a few lines. Both clients read their own name for it.
-const RULES = `# 交接
+export const RULES = `# 交接
 
 這個資料夾由幾個代理輪流接手，彼此看不到對方的對話。共用的現況都在 ${HANDOFF}。
 
